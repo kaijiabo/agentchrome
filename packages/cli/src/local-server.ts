@@ -2,10 +2,10 @@
 // Nothing leaves the machine; recordings and screenshots are written to ~/.agentchrome/artifacts.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync, createWriteStream } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync, createWriteStream } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
@@ -22,6 +22,25 @@ export const LOCAL_PORT = 47823;
 export const HOME_DIR = process.env.ACM_HOME ?? join(homedir(), ".agentchrome");
 const STATE = join(HOME_DIR, "local.json");
 const ARTIFACTS = join(HOME_DIR, "artifacts");
+const DOWNLOADS_DIR = process.env.ACM_DOWNLOADS_DIR ?? join(homedir(), "Downloads");
+const SAFE_INLINE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm"]);
+const downloadArtifacts = new Map<string, { path: string; name: string }>();
+
+function openUniqueDownload(dir: string, filename: string): { path: string; name: string; fd: number } {
+  const ext = extname(filename);
+  const stem = ext ? filename.slice(0, -ext.length) : filename;
+  for (let i = 0; i < 10_000; i++) {
+    const candidate = i === 0 ? filename : `${stem} (${i})${ext}`;
+    const full = join(dir, candidate);
+    try {
+      const fd = openSync(full, "wx");
+      return { path: full, name: candidate, fd };
+    } catch (e: any) {
+      if (e?.code !== "EEXIST") throw e;
+    }
+  }
+  throw new Error(`Could not find an unused filename for ${filename}`);
+}
 
 interface LocalState {
   apiKeyHash: string;
@@ -243,19 +262,51 @@ export function startLocalServer(port = LOCAL_PORT, log = console.log) {
       if (url.pathname === "/api/artifacts" && req.method === "POST") {
         const t = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
         if (!authDevice(t) && !authKey(req)) return send(res, 401, { error: "unauthorized" });
-        const name = (url.searchParams.get("name") || "artifact.bin").replace(/[^\w.\-]+/g, "_").slice(0, 120);
+        const name = (url.searchParams.get("name") || "artifact.bin").replace(/[^\w.\- ]+/g, "_").replace(/^\.+/, "").trim().slice(0, 120) || "artifact.bin";
+        const kind = url.searchParams.get("kind");
         const id = rand(9);
+        const type = String(req.headers["content-type"] ?? "application/octet-stream").split(";")[0]!.trim() || "application/octet-stream";
+        if (kind === "download") {
+          mkdirSync(DOWNLOADS_DIR, { recursive: true });
+          const dest = openUniqueDownload(DOWNLOADS_DIR, name);
+          await pipeline(req, createWriteStream(dest.path, { fd: dest.fd }));
+          downloadArtifacts.set(id, { path: dest.path, name: dest.name });
+          if (downloadArtifacts.size > 500) {
+            const oldest = downloadArtifacts.keys().next().value;
+            if (oldest) downloadArtifacts.delete(oldest);
+          }
+          return send(res, 200, { id, path: dest.path, url: `${origin}/a/${id}/${encodeURIComponent(dest.name)}` });
+        }
         const path = join(ARTIFACTS, `${id}-${name}`);
         await pipeline(req, createWriteStream(path));
-        writeFileSync(`${path}.type`, String(req.headers["content-type"] ?? "application/octet-stream"));
-        return send(res, 200, { id, path, url: `${origin}/a/${id}/${name}` });
+        writeFileSync(`${path}.type`, type);
+        return send(res, 200, { id, path, url: `${origin}/a/${id}/${encodeURIComponent(name)}` });
       }
       if (url.pathname.startsWith("/a/")) {
         const [, , id, name] = url.pathname.split("/");
+        const dl = id ? downloadArtifacts.get(id) : undefined;
+        if (dl && existsSync(dl.path)) {
+          res.writeHead(200, {
+            "content-length": statSync(dl.path).size,
+            "content-type": "application/octet-stream",
+            "content-disposition": `attachment; filename="${dl.name.replace(/"/g, "_")}"`,
+            "content-security-policy": "sandbox",
+            "x-content-type-options": "nosniff",
+          });
+          createReadStream(dl.path).pipe(res);
+          return;
+        }
         const path = join(ARTIFACTS, `${id}-${decodeURIComponent(name ?? "")}`);
         if (!id || !existsSync(path)) return send(res, 404, { error: "not found" });
         const type = existsSync(`${path}.type`) ? readFileSync(`${path}.type`, "utf8") : "application/octet-stream";
-        res.writeHead(200, { "content-length": statSync(path).size, "content-type": type });
+        const safeInline = SAFE_INLINE_MIMES.has(type.toLowerCase());
+        res.writeHead(200, {
+          "content-length": statSync(path).size,
+          "content-type": safeInline ? type : "application/octet-stream",
+          "content-disposition": safeInline ? "inline" : `attachment; filename="${decodeURIComponent(name ?? "artifact.bin").replace(/"/g, "_")}"`,
+          "content-security-policy": "sandbox",
+          "x-content-type-options": "nosniff",
+        });
         createReadStream(path).pipe(res);
         return;
       }

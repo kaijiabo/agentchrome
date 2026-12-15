@@ -37,6 +37,77 @@ export function startFixture() {
       res.writeHead(200, { "content-type": "text/plain", "content-disposition": 'attachment; filename="report.txt"' });
       return res.end("report");
     }
+    if (req.url === "/inline.txt") {
+      res.writeHead(200, { "content-type": "text/plain" });
+      return res.end("inline-as-download");
+    }
+    if (req.url === "/redir-dl") {
+      res.writeHead(302, { location: "/inline.txt" });
+      return res.end();
+    }
+    if (req.url === "/export-post" && req.method === "POST") {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "text/csv", "content-disposition": 'attachment; filename="export.csv"' });
+        res.end(`col,val\nbody,${body}`);
+      });
+      return;
+    }
+    if (req.url === "/xss.html") {
+      res.writeHead(200, { "content-type": "text/html", "content-disposition": 'attachment; filename="evil.html"' });
+      return res.end("<script>alert(1)</script>");
+    }
+    if (req.url === "/dl-page") {
+      res.writeHead(200, { "content-type": "text/html", "content-security-policy": "default-src 'self' 'unsafe-inline'; connect-src 'self'" });
+      return res.end(`<!doctype html><title>Downloads</title><body>
+        <h1>Downloads</h1>
+        <a id="attach" href="/file.txt">Attachment link</a>
+        <a id="inlineDl" href="/inline.txt" download="custom-name.txt">Inline download</a>
+        <a id="redirDl" href="/redir-dl" download="redirected.txt">Redirected download</a>
+        <a id="blankDl" href="/file.txt" target="_blank">Blank target download</a>
+        <a id="noreferrerDl" href="/file.txt" target="_blank" rel="noreferrer">No-referrer blank download</a>
+        <a id="xssDl" href="/xss.html">HTML attachment</a>
+        <button id="iframeBtn">Iframe download</button>
+        <form id="postForm" method="POST" action="/export-post">
+          <input type="hidden" name="q" value="hello">
+          <button id="postBtn" type="submit">POST export</button>
+        </form>
+        <button id="blobBtn">Blob download</button>
+        <button id="dataBtn">Data URL download</button>
+        <button id="pickerBtn">Save picker download</button>
+        <span id="pickerStatus"></span>
+        <script>
+          document.getElementById('iframeBtn').onclick = () => {
+            const f = document.createElement('iframe');
+            f.style.display = 'none';
+            f.src = '/file.txt';
+            document.body.appendChild(f);
+          };
+          document.getElementById('blobBtn').onclick = () => {
+            const url = URL.createObjectURL(new Blob(['a,b\\n1,2'], { type: 'text/csv' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'chart.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+          };
+          document.getElementById('dataBtn').onclick = () => {
+            const a = document.createElement('a');
+            a.href = 'data:text/plain;base64,' + btoa('hello-data-url');
+            a.download = 'note.txt';
+            a.click();
+          };
+          document.getElementById('pickerBtn').onclick = async () => {
+            const h = await window.showSaveFilePicker({ suggestedName: 'picked.txt', types: [{ accept: { 'text/plain': ['.txt'] } }] });
+            const w = await h.createWritable();
+            await w.write('picked-content');
+            await w.close();
+            document.getElementById('pickerStatus').textContent = 'saved:' + h.name;
+          };
+        </script>
+      </body>`);
+    }
     if (req.url === "/missing") {
       res.writeHead(404, { "content-type": "text/html" });
       return res.end("<title>Not found</title><h1>404</h1>");
