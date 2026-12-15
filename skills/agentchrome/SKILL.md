@@ -57,4 +57,5 @@ The `agentchrome` MCP server controls the user's own Chrome through an extension
 - Do not enter passwords, payment details or approve purchases unless the user asked for that exact action.
 - If a tool says the session is paused, the user pressed **Stop** in Chrome — stop and ask them.
 - Don't click file inputs (a native picker opens). Use `file_upload ref=... files=[{name, base64|url}]`.
+- Downloads triggered in your tabs are captured automatically with no native Save dialog (even when Chrome's "Ask where to save" setting is on): local mode saves directly to the Downloads folder and returns the file path; cloud mode returns an artifact download URL you can read or save to `~/Downloads`.
 - `javascript_tool` runs in the page; keep results small.

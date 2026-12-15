@@ -271,17 +271,25 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   return hubFor(env, device.account_id).fetch(new Request(request.url, { headers }));
 }
 
+const SAFE_INLINE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm"]);
+const ACTIVE_MIMES = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/javascript|application\/javascript|application\/x-javascript|text\/xml|application\/xml)$/i;
+
 async function handleArtifactUpload(request: Request, env: Env, origin: string): Promise<Response> {
   const p = await authenticate(env, request);
   if (!p) return err(401, "unauthorized");
   const url = new URL(request.url);
-  const name = (url.searchParams.get("name") || "artifact.bin").replace(/[^\w.\-]+/g, "_").slice(0, 120);
+  const name = (url.searchParams.get("name") || "artifact.bin").replace(/[^\w.\- ]+/g, "_").replace(/^\.+/, "").trim().slice(0, 120) || "artifact.bin";
+  const kind = url.searchParams.get("kind");
   const len = Number(request.headers.get("content-length") ?? 0);
   if (len > MAX_ARTIFACT_BYTES) return err(413, "Artifact too large");
+  const rawType = (request.headers.get("content-type") ?? "application/octet-stream").split(";")[0]!.trim() || "application/octet-stream";
+  const safeInline = kind !== "download" && SAFE_INLINE_MIMES.has(rawType.toLowerCase());
+  const contentType = ACTIVE_MIMES.test(rawType) ? "application/octet-stream" : rawType;
+  const contentDisposition = safeInline ? `inline; filename="${name}"` : `attachment; filename="${name}"`;
   const id = randomId(18);
   const expiresAt = Date.now() + ARTIFACT_TTL_MS;
   await env.ARTIFACTS.put(`a/${id}`, request.body, {
-    httpMetadata: { contentType: request.headers.get("content-type") ?? "application/octet-stream", contentDisposition: `inline; filename="${name}"` },
+    httpMetadata: { contentType, contentDisposition },
     customMetadata: { accountId: p.accountId, name, expiresAt: String(expiresAt) },
   });
   return json({ id, url: `${origin}/a/${id}/${encodeURIComponent(name)}`, expiresAt: new Date(expiresAt).toISOString() });
@@ -294,6 +302,7 @@ async function handleArtifactGet(id: string, env: Env): Promise<Response> {
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
   headers.set("cache-control", "private, max-age=3600");
+  headers.set("content-security-policy", "sandbox");
   headers.set("x-content-type-options", "nosniff");
   return new Response(obj.body, { headers });
 }

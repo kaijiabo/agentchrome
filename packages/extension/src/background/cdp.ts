@@ -29,8 +29,8 @@ interface TabState {
   /** Last top-level document load: HTTP status or network error. */
   doc?: { url: string; status?: number; error?: string; ts: number };
   crashed?: boolean;
-  downloads: { name: string; ts: number }[];
-  opened: { url: string; ts: number }[];
+  downloads: { name: string; url?: string; ts: number; consumed?: boolean }[];
+  opened: { url: string; ts: number; consumed?: boolean }[];
 }
 
 const attached = new Set<number>();
@@ -97,7 +97,7 @@ chrome.debugger.onEvent.addListener((source, method, params: any) => {
       if (s.opened.length > 20) s.opened.shift();
       break;
     case "Page.downloadWillBegin":
-      s.downloads.push({ name: params.suggestedFilename, ts: Date.now() });
+      s.downloads.push({ name: params.suggestedFilename, url: params.url, ts: Date.now() });
       if (s.downloads.length > 20) s.downloads.shift();
       break;
     case "Inspector.targetCrashed":
@@ -167,10 +167,15 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 export const userDetached = new Set<number>();
 const cancelListeners = new Set<(tabId: number) => void>();
+const attachListeners = new Set<(tabId: number) => Promise<void> | void>();
 /** Called when the user presses Cancel on Chrome's "started debugging this browser" bar. */
 export function onUserCancel(cb: (tabId: number) => void) {
   cancelListeners.add(cb);
 }
+export function onAttach(cb: (tabId: number) => Promise<void> | void) {
+  attachListeners.add(cb);
+}
+export const attachedTabs = () => [...attached];
 
 export function onCdpEvent(l: Listener) {
   listeners.add(l);
@@ -233,6 +238,7 @@ export async function attach(tabId: number): Promise<void> {
     ]).catch(() => {});
     const tree: any = await chrome.debugger.sendCommand({ tabId }, "Page.getFrameTree").catch(() => null);
     if (tree?.frameTree?.frame?.id) state(tabId).mainFrameId = tree.frameTree.frame.id;
+    await Promise.all([...attachListeners].map((cb) => Promise.resolve(cb(tabId)).catch(() => {})));
   })();
   attaching.set(tabId, p);
   try {

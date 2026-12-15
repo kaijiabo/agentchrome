@@ -1,5 +1,6 @@
 import type { CallToolResult, ContentBlock, SessionInfo } from "@agentchrome/protocol";
 import * as cdp from "./cdp";
+import * as downloads from "./downloads";
 import { modifierBits } from "./keys";
 import * as page from "./page";
 import * as rec from "./recording";
@@ -55,11 +56,18 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   recentTabs.push({ tabId: tab.id, opener: tab.openerTabId, ts: Date.now() });
   if (recentTabs.length > 50) recentTabs.shift();
   if (tab.openerTabId === undefined) return;
+  // Record synchronously before any await so target="_blank" downloads never race past Layer 3.
+  let noted = false;
+  if (cdp.isAttached(tab.openerTabId)) {
+    downloads.noteAgentOpenedTab(tab.id, tab.openerTabId, tab.pendingUrl || tab.url);
+    noted = true;
+  }
   // A tab opened from an agent's tab joins that agent's window and group.
   for (const s of await allSessions()) {
     if (s.groupId === undefined) continue;
     const opener = await chrome.tabs.get(tab.openerTabId).catch(() => null);
     if (opener?.groupId === s.groupId) {
+      if (!noted) downloads.noteAgentOpenedTab(tab.id, tab.openerTabId, tab.pendingUrl || tab.url);
       if (tab.windowId !== opener.windowId) {
         const w = await chrome.windows.get(tab.windowId).catch(() => null);
         if (w?.type === "normal") await chrome.tabs.move(tab.id, { windowId: opener.windowId, index: -1 }).catch(() => {});
@@ -79,7 +87,7 @@ async function sideEffects(tabId: number, since: number): Promise<string> {
   for (let i = 0; i < 6; i++) {
     await sleep(i < 2 ? 80 : 100);
     const hasTab = recentTabs.some((x) => x.opener === tabId && x.ts >= since);
-    const hasDl = recentDownloads.some((x) => x.ts >= since) || cdp.downloadsOf(tabId).some((x) => x.ts >= since);
+    const hasDl = downloads.hasRecent(tabId, since) || recentDownloads.some((x) => x.ts >= since) || cdp.downloadsOf(tabId).some((x) => x.ts >= since);
     const hasChooser = Boolean(cdp.chooserOf(tabId) && cdp.chooserOf(tabId)!.ts >= since);
     const pendingOpen = cdp.openedOf(tabId).some((x) => x.ts >= since);
     if (hasTab || hasDl || hasChooser) break;
@@ -87,6 +95,7 @@ async function sideEffects(tabId: number, since: number): Promise<string> {
     if (i >= 1 && !pendingOpen) break;
   }
   const notes: string[] = [];
+  const dlNotes = await downloads.awaitNotes(tabId);
   const openedUrls = cdp.openedOf(tabId).filter((x) => x.ts >= since).map((x) => x.url);
   const session = (await allSessions()).find((s) => s.currentTabId === tabId);
   for (const t of recentTabs.filter((x) => x.ts >= since && x.tabId !== tabId)) {
@@ -105,8 +114,12 @@ async function sideEffects(tabId: number, since: number): Promise<string> {
     }
     notes.push(`It opened a new tab ${t.tabId} (${url || "loading"}) in your group. Use tabs_select to switch to it.`);
   }
-  const names = new Set([...recentDownloads.filter((x) => x.ts >= since).map((d) => d.name), ...cdp.downloadsOf(tabId).filter((x) => x.ts >= since).map((d) => d.name)]);
-  for (const n of names) notes.push(`A download started: ${n}.`);
+  if (dlNotes.length) {
+    notes.push(...dlNotes);
+  } else {
+    const names = new Set([...recentDownloads.filter((x) => x.ts >= since).map((d) => d.name), ...cdp.downloadsOf(tabId).filter((x) => x.ts >= since).map((d) => d.name)]);
+    for (const n of names) notes.push(`A download started: ${n}.`);
+  }
   const ch = cdp.chooserOf(tabId);
   if (ch && ch.ts >= since) notes.push(`The page tried to open a file picker (${ch.mode === "selectMultiple" ? "multiple files" : "one file"}). It was held back; call file_upload without ref to fill it.`);
   return notes.length ? `\n${notes.join("\n")}` : "";
@@ -362,6 +375,7 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
   async navigate(a, { session }) {
     const tabId = await resolveTab(session, a.tabId);
     await ensureInGroupIfOwned(session, tabId);
+    downloads.noteAgentActivity(tabId);
     const url = String(a.url);
     // Navigate through the debugger: browser-side navigations raise Chrome's native "Leave site?" prompt,
     // which the debugger cannot see or answer. An agent navigation is deliberate, so it skips that prompt.
@@ -413,9 +427,10 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
       }
     }
     const loaded = await waitForLoad(tabId, Math.min(a.timeoutMs ?? 30_000, 55_000));
+    const dlNotes = await downloads.awaitNotes(tabId);
     await overlayWorking(tabId, session);
     const t = await tabSummary(tabId);
-    return ok(text(`${loaded ? "Loaded" : "Still loading (timed out waiting)"}: ${t.title}\nURL: ${t.url}\ntabId: ${tabId}${leftUnsaved ? "\nThe previous page warned about unsaved changes; the agent left it." : ""}${navError && !cdp.docOf(tabId)?.error ? `\nThe page failed to load: ${navError}.` : ""}${pageNotes(tabId, t.url)}${dialogNote(tabId)}`));
+    return ok(text(`${loaded ? "Loaded" : "Still loading (timed out waiting)"}: ${t.title}\nURL: ${t.url}\ntabId: ${tabId}${leftUnsaved ? "\nThe previous page warned about unsaved changes; the agent left it." : ""}${navError && !cdp.docOf(tabId)?.error ? `\nThe page failed to load: ${navError}.` : ""}${pageNotes(tabId, t.url)}${dlNotes.length ? `\n${dlNotes.join("\n")}` : ""}${dialogNote(tabId)}`));
   },
 
   async computer(a, { session }) {
@@ -449,6 +464,7 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
         page.tryContent(tabId, "ripple", { x: p.x, y: p.y });
         rec.noteClick(tabId, p.x, p.y);
         const since = Date.now();
+        downloads.noteAgentActivity(tabId);
         try {
           await page.click(tabId, p.x, p.y, { button, count, modifiers: mods });
         } catch (e) {
@@ -494,9 +510,11 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
       }
       case "key": {
         if (!a.text) throw new Error("key needs text, e.g. 'Enter' or 'cmd+a'");
+        downloads.noteAgentActivity(tabId);
         const repeat = Math.min(Math.max(1, a.repeat ?? 1), 100);
         for (let i = 0; i < repeat; i++) for (const combo of String(a.text).split(/\s+/).filter(Boolean)) await page.pressCombo(tabId, combo);
-        return ok(text(`Pressed ${a.text}${repeat > 1 ? ` ×${repeat}` : ""}${dialogNote(tabId)}`));
+        const dlNotes = cdp.dialogOf(tabId) ? [] : await downloads.awaitNotes(tabId);
+        return ok(text(`Pressed ${a.text}${repeat > 1 ? ` ×${repeat}` : ""}${dlNotes.length ? `\n${dlNotes.join("\n")}` : ""}${dialogNote(tabId)}`));
       }
       case "scroll": {
         const vp = await page.viewport(tabId);
@@ -519,7 +537,8 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
       case "wait": {
         const secs = Math.min(Math.max(0, a.duration ?? 1), 30);
         await sleep(secs * 1000);
-        return ok(text(`Waited ${secs}s`));
+        const dlNotes = downloads.drainUnreported(tabId);
+        return ok(text(`Waited ${secs}s${dlNotes.length ? `\n${dlNotes.join("\n")}` : ""}`));
       }
       default:
         throw new Error(`Unknown action ${a.action}`);
@@ -575,6 +594,8 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
   async javascript_tool(a, { session }) {
     const tabId = await resolveTab(session, a.tabId);
     await gate((await chrome.tabs.get(tabId)).url, agentLabel(session));
+    const since = Date.now();
+    downloads.noteAgentActivity(tabId);
     let r: any;
     const evaluating = cdp.send(tabId, "Runtime.evaluate", {
       expression: String(a.text),
@@ -597,7 +618,9 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
     else if ("value" in v) out = typeof v.value === "string" ? v.value : JSON.stringify(v.value, null, 1);
     else out = v.description ?? v.unserializableValue ?? v.type;
     if (out && out.length > 50_000) out = `${out.slice(0, 50_000)}\n… truncated`;
-    return ok(text(out ?? "null"));
+    // Briefly wait only if the script actually triggered a download capture.
+    const dlNotes = downloads.hasRecent(tabId, since) ? await downloads.awaitNotes(tabId) : [];
+    return ok(text(`${out ?? "null"}${dlNotes.length ? `\n${dlNotes.join("\n")}` : ""}`));
   },
 
   async read_console_messages(a, { session }) {
@@ -809,7 +832,8 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
       }
       if (!res?.ok) return { content: [text(`Timed out after ${timeout}ms waiting for ${JSON.stringify({ text: a.text, textGone: a.textGone, selector: a.selector })}`)], isError: true };
     }
-    return ok(text("Condition met"));
+    const dlNotes = downloads.drainUnreported(tabId);
+    return ok(text(`Condition met${dlNotes.length ? `\n${dlNotes.join("\n")}` : ""}`));
   },
 
   async handle_dialog(a, { session }) {

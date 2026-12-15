@@ -125,10 +125,15 @@ test("links that open a new tab are reported and joined to the group", async () 
   await mcp.call("tabs_close", { tabId: newTab });
 });
 
-test("downloads are reported", async () => {
+test("downloads are captured automatically", async () => {
   const link = refOf((await mcp.call("find", { query: "Download report" })).text, /\[(ref_\d+)\]/);
   const r = await mcp.call("computer", { action: "left_click", ref: link });
-  assert.match(r.text, /A download started: report\.txt/, r.text);
+  assert.match(r.text, /Downloaded report\.txt/, r.text);
+  const url = r.text.match(/https?:\/\/\S+/)?.[0];
+  assert.ok(url, `expected artifact url in: ${r.text}`);
+  const res = await fetch(url);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "report");
 });
 
 test("HTTP errors and unreachable hosts are reported on navigate", async () => {
