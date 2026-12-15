@@ -364,7 +364,10 @@ const app: ExportedHandler<Env> = {
       if (Number.isFinite(len) && len > 16_384) return err(413, "Payload too large");
       const raw = await request.text();
       if (raw.length > 16_384) return err(413, "Payload too large");
-      const headers = new Headers({ "content-type": request.headers.get("content-type") ?? "application/json" });
+      const headers = new Headers({
+        "content-type": request.headers.get("content-type") ?? "application/json",
+        origin: "https://agentchrome.dev",
+      });
       for (const h of ["user-agent", "referer", "accept", "accept-language"]) {
         const v = request.headers.get(h);
         if (v) headers.set(h, v);
