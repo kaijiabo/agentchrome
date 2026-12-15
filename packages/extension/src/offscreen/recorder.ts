@@ -120,6 +120,7 @@ async function upload(blob: Blob, server: string, token: string, name: string) {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.target !== "offscreen") return false;
   (async () => {
+    if (msg.type === "rec:ping") return { ok: true };
     if (msg.type === "rec:start") {
       const canvas = document.createElement("canvas");
       canvas.width = 1280;
@@ -135,15 +136,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     }
     const r = recs.get(msg.recId);
     if (!r) return { ok: false, error: "No such recording" };
+    if (msg.type === "rec:cancel") {
+      recs.delete(msg.recId);
+      clearInterval(r.timer);
+      if (r.recorder && r.recorder.state !== "inactive") {
+        try {
+          r.recorder.stop();
+        } catch {}
+      }
+      r.canvas.remove();
+      r.last?.close();
+      return { ok: true };
+    }
     if (msg.type === "rec:frame") {
       const bmp = await createImageBitmap(b64ToBlob(msg.data, "image/jpeg"));
       r.last?.close();
       r.last = bmp;
-      r.meta = msg.metadata;
+      if (msg.metadata) r.meta = msg.metadata;
       r.frames++;
       if (!r.timer) {
-        r.canvas.width = bmp.width - (bmp.width % 2);
-        r.canvas.height = bmp.height - (bmp.height % 2);
+        const cap = r.kind === "gif" ? 800 : 1600;
+        const scale = Math.min(1, cap / Math.max(bmp.width, bmp.height));
+        const w = Math.max(2, Math.round(bmp.width * scale));
+        const h = Math.max(2, Math.round(bmp.height * scale));
+        r.canvas.width = w - (w % 2);
+        r.canvas.height = h - (h % 2);
         draw(r);
         startEncoder(r);
       }
