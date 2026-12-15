@@ -114,14 +114,24 @@ async function resize(b64: string, inType: string, width: number, height: number
   return blobToB64(await canvas.convertToBlob({ type: outType, quality: quality / 100 }));
 }
 
+async function withHiddenOverlay<T>(tabId: number, hide: boolean, fn: () => Promise<T>): Promise<T> {
+  if (!hide) return fn();
+  await tryContent(tabId, "setOverlayVisible", { visible: false });
+  try {
+    return await fn();
+  } finally {
+    await tryContent(tabId, "setOverlayVisible", { visible: true });
+  }
+}
+
 async function ensureRendered(tabId: number) {
-  // Background tabs are not painted; captureScreenshot then hangs. Bring the tab to front of its window only if needed.
+  // Background tabs are not painted; captureScreenshot then hangs.
+  // Only activate the tab inside an agent-owned window — never switch tabs in the user's own Chrome window.
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) {
-    // In the agents' own window, switching tabs disturbs nobody: show the tab before capturing.
     if (await isAgentWindow(tab.windowId)) {
       await chrome.tabs.update(tabId, { active: true });
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 100));
       return tab;
     }
     try {
@@ -139,10 +149,15 @@ async function captureRaw(tabId: number, params: Record<string, unknown>): Promi
     ]);
   let data = await attempt();
   if (data === null) {
-    // The tab is hidden and not painting: activate it in its window, then retry.
-    await chrome.tabs.update(tabId, { active: true });
-    await new Promise((r) => setTimeout(r, 300));
-    data = await attempt();
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab && !tab.active && (await isAgentWindow(tab.windowId))) {
+      // Inactive tab inside the agent's own window: activate it there (never in a user window) and retry.
+      await chrome.tabs.update(tabId, { active: true });
+      await new Promise((r) => setTimeout(r, 250));
+      data = await attempt();
+    } else if (tab && !tab.active) {
+      throw new Error("Cannot screenshot an inactive tab inside the user's Chrome window without switching their tab. Open the URL in your own tab or ask the user to switch to it.");
+    }
   }
   if (data === null) throw new Error("Screenshot timed out: the tab is not rendering. Make sure its window is not minimized.");
   return data;
@@ -155,7 +170,12 @@ export async function screenshot(tabId: number, opts: Parameters<typeof screensh
     // The debugger is blocked (another extension's frame): the visible tab can still be captured without it.
     if (opts.fullPage || !/Cannot control this tab/i.test(String((e as Error).message))) throw e;
     const tab = await chrome.tabs.get(tabId);
-    if (!tab.active) await chrome.tabs.update(tabId, { active: true });
+    if (!tab.active) {
+      if (!(await isAgentWindow(tab.windowId))) {
+        throw new Error("Cannot capture an inactive tab inside the user's Chrome window without switching their tab.");
+      }
+      await chrome.tabs.update(tabId, { active: true });
+    }
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: opts.format === "png" ? "png" : "jpeg", quality: opts.quality ?? 80 });
     const mimeType = opts.format === "png" ? "image/png" : "image/jpeg";
     const raw = dataUrl.split(",")[1]!;
@@ -183,38 +203,37 @@ async function screenshotCdp(
   const mimeType = format === "png" ? "image/png" : "image/jpeg";
   await ensureRendered(tabId);
   const vp = await viewport(tabId);
-  if (opts.hideOverlay !== false) await tryContent(tabId, "setOverlayVisible", { visible: false });
   let raw: string;
   let truncated = false;
   let inner = false;
   let cssW = vp.width;
   let cssH = vp.height;
-  try {
+  raw = await withHiddenOverlay(tabId, opts.hideOverlay !== false, async () => {
     if (opts.fullPage) {
+      await cdp.send(tabId, "Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
       const sc = await scroller(tabId);
-      await preloadScroll(tabId, sc);
-      if (sc.inner) {
-        inner = true;
-        const r = await stitchInner(tabId, sc, vp, format, quality);
-        raw = r.raw;
-        cssW = r.width;
-        cssH = r.height;
-        truncated = r.truncated;
-      } else {
+      try {
+        await preloadScroll(tabId, sc);
+        if (sc.inner) {
+          inner = true;
+          const r = await stitchInner(tabId, sc, vp, format, quality);
+          cssW = r.width;
+          cssH = r.height;
+          truncated = r.truncated;
+          return r.raw;
+        }
         const m = await cdp.send(tabId, "Page.getLayoutMetrics");
         const cs = m.cssContentSize ?? m.contentSize;
         cssW = Math.ceil(cs.width);
         truncated = Math.ceil(cs.height) > FULL_PAGE_MAX;
         cssH = Math.min(Math.ceil(cs.height), FULL_PAGE_MAX);
-        raw = await captureRaw(tabId, { format, quality, captureBeyondViewport: true, clip: { x: 0, y: 0, width: cssW, height: cssH, scale: 1 } });
+        return await captureRaw(tabId, { format, quality, captureBeyondViewport: true, clip: { x: 0, y: 0, width: cssW, height: cssH, scale: 1 } });
+      } finally {
+        await scrollerSet(tabId, sc.top).catch(() => {});
       }
-      await scrollerSet(tabId, sc.top);
-    } else {
-      raw = await captureRaw(tabId, { format, quality });
     }
-  } finally {
-    if (opts.hideOverlay !== false) await tryContent(tabId, "setOverlayVisible", { visible: true });
-  }
+    return await captureRaw(tabId, { format, quality });
+  });
   let scale = targetScale(cssW, cssH);
   if (opts.fullPage) scale = Math.min(1, 1280 / cssW);
   const width = Math.max(1, Math.round(cssW * scale));
@@ -276,7 +295,8 @@ export function scrollerSet(tabId: number, y: number) {
     `(async () => { const el = window.__acmScroller; const t = el || document.scrollingElement || document.documentElement;
       t.style && (t.dataset.acmSb = t.style.scrollBehavior, t.style.scrollBehavior = "auto");
       if (el) el.scrollTop = ${Math.round(y)}; else window.scrollTo({ top: ${Math.round(y)}, behavior: "instant" });
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // Race rAF against a 60ms timer so occluded background windows never hang when macOS pauses rAF.
+      await new Promise((r) => { let done = false; const fin = () => { if (!done) { done = true; r(); } }; const id = setTimeout(fin, 60); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(id); fin(); })); });
       t.style && (t.style.scrollBehavior = t.dataset.acmSb || "");
       return { top: el ? el.scrollTop : scrollY, scrollHeight: (el || document.scrollingElement || document.documentElement).scrollHeight }; })()`,
   );
@@ -289,12 +309,12 @@ async function preloadScroll(tabId: number, sc: Scroller) {
   let y = 0;
   for (let i = 0; i < 40; i++) {
     const r = await scrollerSet(tabId, y);
-    await pause(120);
+    await pause(80);
     if (r.top + sc.clientHeight >= r.scrollHeight - 2 || y >= FULL_PAGE_MAX) break;
     y = r.top + sc.clientHeight * 0.9;
   }
   await scrollerSet(tabId, 0);
-  await pause(250);
+  await pause(150);
 }
 
 /** Full-page image of a page that scrolls inside an element: captures one viewport per step and stitches the slices. */
@@ -336,7 +356,7 @@ async function stitchInner(tabId: number, sc: Scroller, vp: { width: number; hei
 
 /**
  * Scrolls smoothly at a steady speed (CSS px per second) to the bottom or top, following content that loads on the way.
- * Runs inside the page with requestAnimationFrame, so a recording sees continuous motion.
+ * Uses requestAnimationFrame when painted and falls back to a 33ms timer when occluded so background recordings stay smooth.
  */
 export async function smoothScroll(tabId: number, opts: { to: "bottom" | "top"; speed: number; maxMs: number }) {
   await scroller(tabId);
@@ -348,23 +368,41 @@ export async function smoothScroll(tabId: number, opts: { to: "bottom" | "top"; 
       const set = (y) => (el ? (el.scrollTop = y) : window.scrollTo({ top: y, behavior: "instant" }));
       const end = () => ${opts.to === "top" ? "0" : "t.scrollHeight - (el ? el.clientHeight : innerHeight)"};
       const prev = t.style.scrollBehavior; t.style.scrollBehavior = "auto";
-      const from = get(); let y = from; const t0 = performance.now(); let tl = t0;
+      const from = get(); let y = from; const t0 = performance.now(); let tl = t0; let lastRaf = t0;
       const dir = ${opts.to === "top" ? -1 : 1};
-      const step = (now) => {
-        const dt = Math.min(64, now - tl); tl = now;
+      let finished = false;
+      const finish = (now) => {
+        if (finished) return;
+        finished = true;
+        clearInterval(iv);
+        clearTimeout(hard);
+        set(end());
+        t.style.scrollBehavior = prev;
+        done({ from, to: get(), ms: Math.round(now - t0) });
+      };
+      const tick = (now) => {
+        if (finished) return;
+        const dt = Math.min(80, Math.max(0, now - tl)); tl = now;
         const ramp = Math.min(1, (now - t0) / 500);
-        const left = Math.abs(end() - y);
+        const target = end();
+        const left = Math.abs(target - y);
         const ease = Math.min(1, left / ${opts.speed * 0.35} + 0.15);
         y += dir * ${opts.speed} * (dt / 1000) * ramp * ease;
-        const target = end();
-        if ((dir > 0 && y >= target) || (dir < 0 && y <= target) || now - t0 > ${opts.maxMs}) {
-          set(target); t.style.scrollBehavior = prev; return done({ from, to: get(), ms: Math.round(now - t0) });
-        }
-        set(y); requestAnimationFrame(step);
+        if ((dir > 0 && y >= target) || (dir < 0 && y <= target) || now - t0 > ${opts.maxMs}) return finish(now);
+        set(y);
       };
-      requestAnimationFrame(step);
-      // A hidden tab never paints, so requestAnimationFrame never fires: finish anyway.
-      setTimeout(() => { set(end()); t.style.scrollBehavior = prev; done({ from, to: get(), ms: ${opts.maxMs} }); }, ${opts.maxMs + 1500});
+      const rafStep = (now) => {
+        if (finished) return;
+        lastRaf = now;
+        tick(now);
+        if (!finished) requestAnimationFrame(rafStep);
+      };
+      requestAnimationFrame(rafStep);
+      const iv = setInterval(() => {
+        const now = performance.now();
+        if (now - lastRaf > 50) tick(now);
+      }, 33);
+      const hard = setTimeout(() => finish(performance.now()), ${opts.maxMs + 1500});
     })`,
   );
 }
@@ -373,16 +411,12 @@ export async function zoom(tabId: number, region: number[]) {
   const [x0, y0] = toCss(tabId, region[0]!, region[1]!);
   const [x1, y1] = toCss(tabId, region[2]!, region[3]!);
   const vp = await viewport(tabId);
-  await tryContent(tabId, "setOverlayVisible", { visible: false });
-  try {
-    const raw = await captureRaw(tabId, {
+  return withHiddenOverlay(tabId, true, () =>
+    captureRaw(tabId, {
       format: "png",
       clip: { x: Math.min(x0, x1) + vp.scrollX, y: Math.min(y0, y1) + vp.scrollY, width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), scale: 1 },
-    });
-    return raw;
-  } finally {
-    await tryContent(tabId, "setOverlayVisible", { visible: true });
-  }
+    }),
+  );
 }
 
 // ---------------- input ----------------
@@ -407,7 +441,7 @@ export async function click(tabId: number, x: number, y: number, opts: { button?
       const opened = await untilDialog(tabId, cdp.send(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button, clickCount: i, modifiers, buttons: 0 }));
       if (opened) return;
     }
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 50));
   } finally {
     if (!cdp.dialogOf(tabId)) await cdp.send(tabId, "Page.setInterceptFileChooserDialog", { enabled: false }).catch(() => {});
   }

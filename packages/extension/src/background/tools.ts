@@ -4,7 +4,7 @@ import { modifierBits } from "./keys";
 import * as page from "./page";
 import * as rec from "./recording";
 import { gate, getConnection, getSettings } from "./settings";
-import { agentLabel, allSessions, createTab, currentTabId, ensureInGroup, getSession, groupTabs, nameGroup, resolveTab, sessionsForTab, setPrivate, updateSession, type SessionState } from "./sessions";
+import { agentLabel, allSessions, createTab, currentTabId, ensureInGroup, ensureSessionTabs, getSession, groupTabs, isAgentWindow, nameGroup, resolveTab, sessionsForTab, setPrivate, updateSession, type SessionState } from "./sessions";
 
 const text = (t: string): ContentBlock => ({ type: "text", text: t });
 const ok = (...blocks: ContentBlock[]): CallToolResult => ({ content: blocks });
@@ -39,9 +39,10 @@ async function overlayIdle(tabId: number, s: SessionState) {
 
 async function moveCursor(tabId: number, s: SessionState, x: number, y: number, press = false, extra: Record<string, unknown> = {}) {
   const pres = rec.presentationOf(tabId);
+  const recording = Boolean(rec.recordingSince(tabId));
   // While recording, the clip's cursor choice wins over the user's on-screen setting.
   if (!pres.clean && !(await getSettings()).showCursor) return;
-  await page.tryContent(tabId, "cursorTo", { x, y, label: agentLabel(s), agent: s.agent, press, skin: pres.skin, ...extra });
+  await page.tryContent(tabId, "cursorTo", { x, y, label: agentLabel(s), agent: s.agent, press, skin: pres.skin, animate: recording, ...extra });
 }
 
 // ---------------- side effects of an action: new tabs, downloads, file pickers ----------------
@@ -54,11 +55,15 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   recentTabs.push({ tabId: tab.id, opener: tab.openerTabId, ts: Date.now() });
   if (recentTabs.length > 50) recentTabs.shift();
   if (tab.openerTabId === undefined) return;
-  // A tab opened from an agent's tab joins that agent's group.
+  // A tab opened from an agent's tab joins that agent's window and group.
   for (const s of await allSessions()) {
     if (s.groupId === undefined) continue;
     const opener = await chrome.tabs.get(tab.openerTabId).catch(() => null);
     if (opener?.groupId === s.groupId) {
+      if (tab.windowId !== opener.windowId) {
+        const w = await chrome.windows.get(tab.windowId).catch(() => null);
+        if (w?.type === "normal") await chrome.tabs.move(tab.id, { windowId: opener.windowId, index: -1 }).catch(() => {});
+      }
       await chrome.tabs.group({ groupId: s.groupId, tabIds: [tab.id] }).catch(() => {});
       break;
     }
@@ -70,11 +75,16 @@ chrome.downloads?.onCreated.addListener((d) => {
 });
 
 async function sideEffects(tabId: number, since: number): Promise<string> {
-  // New tabs and downloads are reported a little after the click; wait briefly for them.
+  // Fast-path ordinary clicks (160ms max), extending briefly only if a windowOpen/download/chooser signal is in flight.
   for (let i = 0; i < 6; i++) {
-    await sleep(120);
-    if (recentTabs.some((x) => x.opener === tabId && x.ts >= since) || recentDownloads.some((x) => x.ts >= since)) break;
-    if (cdp.openedOf(tabId).some((x) => x.ts >= since) && recentTabs.some((x) => x.ts >= since)) break;
+    await sleep(i < 2 ? 80 : 100);
+    const hasTab = recentTabs.some((x) => x.opener === tabId && x.ts >= since);
+    const hasDl = recentDownloads.some((x) => x.ts >= since) || cdp.downloadsOf(tabId).some((x) => x.ts >= since);
+    const hasChooser = Boolean(cdp.chooserOf(tabId) && cdp.chooserOf(tabId)!.ts >= since);
+    const pendingOpen = cdp.openedOf(tabId).some((x) => x.ts >= since);
+    if (hasTab || hasDl || hasChooser) break;
+    if (pendingOpen && recentTabs.some((x) => x.ts >= since)) break;
+    if (i >= 1 && !pendingOpen) break;
   }
   const notes: string[] = [];
   const openedUrls = cdp.openedOf(tabId).filter((x) => x.ts >= since).map((x) => x.url);
@@ -84,8 +94,15 @@ async function sideEffects(tabId: number, since: number): Promise<string> {
     if (!info) continue;
     const url = info.pendingUrl ?? info.url ?? "";
     if (t.opener !== tabId && !openedUrls.some((u) => u === url || url.startsWith(u))) continue;
-    // Opened without an opener (noopener links): put it in the agent's group here.
-    if (session?.groupId !== undefined && info.groupId !== session.groupId) await chrome.tabs.group({ groupId: session.groupId, tabIds: [t.tabId] }).catch(() => {});
+    // Opened without an opener (noopener links): move into the agent's window/group if needed.
+    if (session?.groupId !== undefined && info.groupId !== session.groupId) {
+      const g = await chrome.tabGroups.get(session.groupId).catch(() => null);
+      if (g && g.windowId !== info.windowId) {
+        const w = await chrome.windows.get(info.windowId).catch(() => null);
+        if (w?.type === "normal") await chrome.tabs.move(t.tabId, { windowId: g.windowId, index: -1 }).catch(() => {});
+      }
+      await chrome.tabs.group({ groupId: session.groupId, tabIds: [t.tabId] }).catch(() => {});
+    }
     notes.push(`It opened a new tab ${t.tabId} (${url || "loading"}) in your group. Use tabs_select to switch to it.`);
   }
   const names = new Set([...recentDownloads.filter((x) => x.ts >= since).map((d) => d.name), ...cdp.downloadsOf(tabId).filter((x) => x.ts >= since).map((d) => d.name)]);
@@ -103,12 +120,12 @@ async function tabSummary(tabId: number) {
 
 async function waitForLoad(tabId: number, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
-  await sleep(150);
+  await sleep(50);
   while (Date.now() < deadline) {
     if (cdp.dialogOf(tabId)) return true; // e.g. a beforeunload prompt is holding the navigation
     const t = await chrome.tabs.get(tabId);
     if (t.status === "complete") return true;
-    await sleep(150);
+    await sleep(80);
   }
   return false;
 }
@@ -202,8 +219,7 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
     }
     let tabs = await groupTabs(session);
     if (tabs.length === 0 && a.createIfEmpty !== false) {
-      await createTab(session);
-      tabs = await groupTabs(session);
+      tabs = await ensureSessionTabs(session);
     }
     const group = session.groupId !== undefined && tabs.length ? await chrome.tabGroups.get(session.groupId).catch(() => null) : null;
     const conn = await getConnection();
@@ -254,8 +270,11 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
     if (a.adopt) await ensureInGroup(session, a.tabId);
     session.currentTabId = a.tabId;
     await updateSession(session);
-    // Show the tab inside its window, but never raise the window over what the user is doing.
-    if (a.focus) await chrome.tabs.update(a.tabId, { active: true });
+    // Show the tab inside an agent window, never switch the user's active tab in their own window or raise Chrome.
+    if (a.focus) {
+      const latest = await chrome.tabs.get(a.tabId).catch(() => tab);
+      if (await isAgentWindow(latest.windowId)) await chrome.tabs.update(a.tabId, { active: true });
+    }
     return ok(text(`Current tab is now ${a.tabId}: ${tab.title}`));
   },
 
@@ -326,6 +345,7 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
       if (gid === session.groupId) {
         session.groupId = undefined;
         session.currentTabId = undefined;
+        session.windowId = undefined;
         await updateSession(session);
       }
       return ok(text(`Closed group ${gid} and its ${tabs.length} tab(s).`));
@@ -438,7 +458,7 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
           await page.content(tabId, "domClick", { x: p.x, y: p.y, count, button: button === "right" ? 2 : button === "middle" ? 1 : 0 });
         }
         // Give a dialog (alert/confirm) a moment to open so the result can mention it.
-        for (let i = 0; i < 4 && !cdp.dialogOf(tabId); i++) await sleep(60);
+        for (let i = 0; i < 2 && !cdp.dialogOf(tabId); i++) await sleep(40);
         const effects = cdp.dialogOf(tabId) ? "" : await sideEffects(tabId, since);
         return ok(text(`${a.action.replace("_", " ")} at ${p.label}${what}${effects}${dialogNote(tabId)}`));
       }
@@ -628,7 +648,17 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
   async resize_window(a, { session }) {
     const tabId = await resolveTab(session, a.tabId);
     const tab = await chrome.tabs.get(tabId);
-    const w = await chrome.windows.update(tab.windowId, { state: "normal", width: Math.round(a.width), height: Math.round(a.height) });
+    const cur = await chrome.windows.get(tab.windowId);
+    const update: chrome.windows.UpdateInfo = { width: Math.round(a.width), height: Math.round(a.height) };
+    // Avoid sending state:"normal" on an already-normal window (prevents macOS window-state raise flicker).
+    if (cur.state !== "normal") update.state = "normal";
+    let w: chrome.windows.Window;
+    try {
+      w = await chrome.windows.update(tab.windowId, update);
+    } catch (e) {
+      if (!/bounds|visible screen/i.test(String((e as Error)?.message ?? e))) throw e;
+      w = await chrome.windows.update(tab.windowId, { ...update, left: 0, top: 0 });
+    }
     return ok(text(`Window ${w.id} resized to ${w.width}x${w.height}`));
   },
 
@@ -817,8 +847,43 @@ async function ensureInGroupIfOwned(session: SessionState, tabId: number) {
 }
 
 const TAB_TOOLS = new Set(["navigate", "computer", "screenshot", "read_page", "find", "form_input", "get_page_text", "javascript_tool", "file_upload", "upload_image", "wait_for", "record", "gif_creator"]);
+const SERIALIZED_TAB_TOOLS = new Set(["navigate", "computer", "screenshot", "form_input", "file_upload", "upload_image", "record", "gif_creator"]);
+
+// Serialize mutating/capture operations on the SAME tab while distinct tabs and parallel agents run concurrently.
+const tabChains = new Map<number, Promise<unknown>>();
+function withTabLock<T>(tabId: number, signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
+  if (signal.aborted) return Promise.reject(new Error("Cancelled"));
+  const prev = tabChains.get(tabId) ?? Promise.resolve();
+  // Wait for prior work on this tab, but bail out immediately if aborted while queued.
+  const acquired = new Promise<void>((resolve, reject) => {
+    const onAbort = () => reject(new Error("Cancelled"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    prev.then(
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) reject(new Error("Cancelled"));
+        else resolve();
+      },
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) reject(new Error("Cancelled"));
+        else resolve();
+      },
+    );
+  });
+  const next = acquired.then(fn);
+  // Keep subsequent callers waiting behind `prev` even if this waiter cancels early.
+  const chain = Promise.allSettled([prev, next]).then(() => {
+    if (tabChains.get(tabId) === chain) tabChains.delete(tabId);
+  });
+  tabChains.set(tabId, chain);
+  return next;
+}
+
+const passThroughState = new Map<number, { depth: number; ready: Promise<unknown> }>();
 
 export async function runTool(name: string, args: Args, info: SessionInfo, signal: AbortSignal): Promise<CallToolResult> {
+  if (signal.aborted) return { content: [text("Error: Cancelled")], isError: true };
   const session = await getSession(info);
   if (session.paused) {
     const why =
@@ -846,26 +911,56 @@ export async function runTool(name: string, args: Args, info: SessionInfo, signa
       // The page is frozen until the dialog is handled; anything else would hang.
       return { content: [text(`Tab ${tabId} is blocked by a ${cdp.dialogOf(tabId)!.type} dialog: ${JSON.stringify(cdp.dialogOf(tabId)!.message)}. Call handle_dialog first.`)], isError: true };
     }
+  }
+  const exec = async (): Promise<CallToolResult> => {
+    if (signal.aborted) return { content: [text("Error: Cancelled")], isError: true };
     if (tabId !== undefined) {
+      // Re-check dialog state after waiting for the per-tab lock.
+      if (cdp.dialogOf(tabId)) {
+        return { content: [text(`Tab ${tabId} is blocked by a ${cdp.dialogOf(tabId)!.type} dialog: ${JSON.stringify(cdp.dialogOf(tabId)!.message)}. Call handle_dialog first.`)], isError: true };
+      }
       await overlayWorking(tabId, session).catch(() => {});
-      // The pill and border stay visible but let the agent's clicks, drags and scrolls reach the page.
-      await page.tryContent(tabId, "passThrough", { on: true });
+      let st = passThroughState.get(tabId);
+      if (!st) {
+        st = { depth: 1, ready: page.tryContent(tabId, "passThrough", { on: true }) };
+        passThroughState.set(tabId, st);
+      } else {
+        st.depth++;
+      }
+      await st.ready;
     }
-  }
-  try {
-    const result = await Promise.race([
-      h(args, { session, info, signal }),
-      new Promise<never>((_, rej) => signal.addEventListener("abort", () => rej(new Error("Cancelled")), { once: true })),
-    ]);
-    return result;
-  } catch (e) {
-    return { content: [text(`Error: ${(e as Error)?.message ?? String(e)}`)], isError: true };
-  } finally {
-    if (tabId !== undefined) {
-      page.tryContent(tabId, "passThrough", { on: false }).catch(() => {});
-      overlayIdle(tabId, session).catch(() => {});
+    let onAbort: (() => void) | undefined;
+    try {
+      if (signal.aborted) throw new Error("Cancelled");
+      const result = await Promise.race([
+        h(args, { session, info, signal }),
+        new Promise<never>((_, rej) => {
+          onAbort = () => rej(new Error("Cancelled"));
+          signal.addEventListener("abort", onAbort, { once: true });
+        }),
+      ]);
+      return result;
+    } catch (e) {
+      return { content: [text(`Error: ${(e as Error)?.message ?? String(e)}`)], isError: true };
+    } finally {
+      if (onAbort) signal.removeEventListener("abort", onAbort);
+      if (tabId !== undefined) {
+        const st = passThroughState.get(tabId);
+        if (st) {
+          st.depth--;
+          if (st.depth <= 0) {
+            passThroughState.delete(tabId);
+            page.tryContent(tabId, "passThrough", { on: false }).catch(() => {});
+            overlayIdle(tabId, session).catch(() => {});
+          }
+        }
+      }
     }
+  };
+  if (tabId !== undefined && SERIALIZED_TAB_TOOLS.has(name)) {
+    return withTabLock(tabId, signal, exec).catch((e) => ({ content: [text(`Error: ${(e as Error)?.message ?? String(e)}`)], isError: true }));
   }
+  return exec();
 }
 
 export async function setSessionPaused(s: SessionState, paused: boolean, reason?: string) {

@@ -644,7 +644,7 @@ declare global {
     c.el.style.transform = `translate(${x - Number(c.el.dataset.hx ?? 5)}px, ${y - Number(c.el.dataset.hy ?? 3)}px) rotate(${rot}deg) scale(${sx})`;
   };
 
-  async function cursorTo(args: { x: number; y: number; label?: string; agent?: string; press?: boolean; grab?: boolean; durationMs?: number; skin?: string }) {
+  async function cursorTo(args: { x: number; y: number; label?: string; agent?: string; press?: boolean; grab?: boolean; durationMs?: number; skin?: string; animate?: boolean }) {
     skin = args.skin ?? "agent";
     const c = ensureCursor(args.label ?? "Agent", args.agent);
     // Natural skin: no name tag and no blue glow, so recordings look like a person's screen.
@@ -663,43 +663,64 @@ declare global {
     const dy = args.y - fromY;
     const dist = Math.hypot(dx, dy);
     const visible = document.visibilityState === "visible";
-    if (!visible || dist < 2 || !wasOn) {
-      // Jump when hidden (no reason to wait) or when the cursor first appears.
+    const animate = args.animate !== false;
+    if (!animate || !visible || dist < 2) {
+      // Jump immediately when not animating (normal clicks/forms) or when hidden.
       if (!args.grab) setKind(c, cursorKind(args.x, args.y));
-      if (!wasOn && visible && dist >= 2) {
-        place(c, args.x - Math.sign(dx || 1) * 40, args.y - Math.sign(dy || 1) * 30);
-        await new Promise((r) => requestAnimationFrame(r));
-        c.x = args.x - Math.sign(dx || 1) * 40;
-        c.y = args.y - Math.sign(dy || 1) * 30;
-        return cursorTo(args);
-      }
       c.x = args.x;
       c.y = args.y;
       place(c, c.x, c.y);
     } else {
-      const dur = args.durationMs ?? Math.min(420, Math.max(160, 140 + dist * 0.38));
+      const startX = wasOn ? fromX : args.x - Math.sign(dx || 1) * 40;
+      const startY = wasOn ? fromY : args.y - Math.sign(dy || 1) * 30;
+      if (!wasOn) place(c, startX, startY);
+      const sdx = args.x - startX;
+      const sdy = args.y - startY;
+      const sdist = Math.hypot(sdx, sdy);
+      const dur = args.durationMs ?? Math.min(420, Math.max(160, 140 + sdist * 0.38));
       // Bend the path a little, like a hand moving a mouse.
-      const bend = Math.min(60, dist * 0.18) * (dx >= 0 ? -1 : 1);
-      const cx = fromX + dx / 2 - (dy / (dist || 1)) * bend;
-      const cy = fromY + dy / 2 + (dx / (dist || 1)) * bend;
-      const tilt = Math.max(-12, Math.min(12, dx / 25));
+      const bend = Math.min(60, sdist * 0.18) * (sdx >= 0 ? -1 : 1);
+      const cx = startX + sdx / 2 - (sdy / (sdist || 1)) * bend;
+      const cy = startY + sdy / 2 + (sdx / (sdist || 1)) * bend;
+      const tilt = Math.max(-12, Math.min(12, sdx / 25));
       const start = performance.now();
       await new Promise<void>((resolve) => {
-        const step = (now: number) => {
+        let done = false;
+        let lastRaf = start;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearInterval(iv);
+          clearTimeout(hard);
+          resolve();
+        };
+        const advance = (now: number) => {
+          if (done) return;
           const t = Math.min(1, (now - start) / dur);
           const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
           const u = 1 - e;
-          const x = u * u * fromX + 2 * u * e * cx + e * e * args.x;
-          const y = u * u * fromY + 2 * u * e * cy + e * e * args.y;
+          const x = u * u * startX + 2 * u * e * cx + e * e * args.x;
+          const y = u * u * startY + 2 * u * e * cy + e * e * args.y;
           const s = Math.sin(Math.PI * t);
           if (t > 0.6 && !args.grab) setKind(c, cursorKind(args.x, args.y));
           place(c, x, y, tilt * s, 1 - 0.06 * s);
           c.x = x;
           c.y = y;
-          if (t < 1) requestAnimationFrame(step);
-          else resolve();
+          if (t >= 1) finish();
+        };
+        const step = (now: number) => {
+          if (done) return;
+          lastRaf = now;
+          advance(now);
+          if (!done) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
+        // Never hang when Chrome throttles rAF on an occluded macOS window.
+        const iv = setInterval(() => {
+          const now = performance.now();
+          if (now - lastRaf > 50) advance(now);
+        }, 33);
+        const hard = setTimeout(finish, dur + 80);
       });
       c.x = args.x;
       c.y = args.y;

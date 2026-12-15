@@ -1,28 +1,66 @@
 // Video and GIF recording: CDP screencast frames are painted onto a canvas in an offscreen document,
 // which encodes them with MediaRecorder (MP4/WebM) or a built-in GIF encoder.
+// When macOS occludes a background Chrome window and pauses compositor screencast frames, an adaptive
+// Page.captureScreenshot fallback keeps frames flowing smoothly without raising the window.
 
 import * as cdp from "./cdp";
+import { isAgentWindow } from "./sessions";
 import { getConnection } from "./settings";
 
 interface Rec {
   recId: string;
   kind: "video" | "gif";
   since: number;
+  fps: number;
+  quality: number;
   showClicks: boolean;
   /** How the cursor looks in the clip: natural (normal arrow/hand/I-beam), agent (blue with name tag) or hidden. */
   cursor: "natural" | "agent" | "hidden";
+  lastScreencastAt: number;
+  pumping: boolean;
+  pumpTimer?: ReturnType<typeof setInterval>;
+  capTimer?: ReturnType<typeof setTimeout>;
   stopListen: () => void;
 }
 
 const recs = new Map<number, Rec>();
 
+chrome.tabs.onRemoved.addListener((tabId) => {
+  const rec = recs.get(tabId);
+  if (!rec) return;
+  recs.delete(tabId);
+  clearInterval(rec.pumpTimer);
+  clearTimeout(rec.capTimer);
+  rec.stopListen();
+  toOffscreen({ type: "rec:cancel", recId: rec.recId }).catch(() => {});
+});
+
+let offscreenCreating: Promise<void> | null = null;
 async function ensureOffscreen() {
-  if (await chrome.offscreen.hasDocument()) return;
-  await chrome.offscreen.createDocument({
-    url: "offscreen.html",
-    reasons: [chrome.offscreen.Reason.BLOBS],
-    justification: "Encode video and GIF recordings of tabs the agent controls.",
-  });
+  if (!offscreenCreating) {
+    offscreenCreating = (async () => {
+      if (!(await chrome.offscreen.hasDocument())) {
+        try {
+          await chrome.offscreen.createDocument({
+            url: "offscreen.html",
+            reasons: [chrome.offscreen.Reason.BLOBS],
+            justification: "Encode video and GIF recordings of tabs the agent controls.",
+          });
+        } catch (e) {
+          if (!/single offscreen/i.test(String((e as Error)?.message ?? e))) throw e;
+        }
+      }
+      // Wait until offscreen.js has registered its onMessage listener so parallel recordings never race.
+      for (let i = 0; i < 20; i++) {
+        const pong = await toOffscreen<{ ok?: boolean }>({ type: "rec:ping" }).catch(() => null);
+        if (pong?.ok) return;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    })().finally(() => {
+      offscreenCreating = null;
+    });
+  }
+  await offscreenCreating;
 }
 
 const toOffscreen = <T = any>(msg: Record<string, unknown>) => chrome.runtime.sendMessage<any, T>({ target: "offscreen", ...msg });
@@ -34,33 +72,87 @@ export async function startRecording(tabId: number, opts: { kind: "video" | "gif
   await ensureOffscreen();
   const recId = crypto.randomUUID();
   const fps = Math.max(1, Math.min(opts.kind === "gif" ? 10 : 30, opts.fps ?? (opts.kind === "gif" ? 5 : 15)));
+  const quality = opts.kind === "gif" ? 60 : 75;
   const started = await toOffscreen<{ ok: boolean; error?: string; mimeType?: string }>({ type: "rec:start", recId, kind: opts.kind, fps, format: opts.format });
   if (!started?.ok) throw new Error(started?.error ?? "Recorder failed to start");
-  // Screencast frames only arrive while the tab is painted, so recording needs it visible in its window.
-  await chrome.tabs.update(tabId, { active: true });
-  const stopListen = cdp.onCdpEvent((tid, method, params) => {
-    if (tid !== tabId || method !== "Page.screencastFrame") return;
-    cdp.send(tabId, "Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
-    toOffscreen({ type: "rec:frame", recId, data: params.data, metadata: params.metadata }).catch(() => {});
-  });
-  await cdp.send(tabId, "Page.startScreencast", {
-    format: "jpeg",
-    quality: opts.kind === "gif" ? 60 : 75,
-    maxWidth: opts.kind === "gif" ? 800 : 1600,
-    maxHeight: opts.kind === "gif" ? 800 : 1600,
-    everyNthFrame: 1,
-  });
-  // Nudge a first frame even on a static page.
-  cdp.send(tabId, "Runtime.evaluate", { expression: "document.body && (document.body.style.outline = document.body.style.outline)" }).catch(() => {});
-  const rec: Rec = { recId, kind: opts.kind, since: Date.now(), showClicks: opts.showClicks === true, cursor: opts.cursor ?? "natural", stopListen };
-  recs.set(tabId, rec);
-  chrome.action.setBadgeText({ tabId, text: "REC" }).catch(() => {});
-  chrome.action.setBadgeBackgroundColor({ tabId, color: "#E5484D" }).catch(() => {});
-  // Hard cap: 10 minutes.
-  setTimeout(() => {
-    if (recs.get(tabId)?.recId === recId) stopRecording(tabId, {}).catch(() => {});
-  }, 10 * 60_000);
-  return { mimeType: started.mimeType, fps };
+
+  let stopListen = () => {};
+  try {
+    // Only activate the tab inside an agent-owned window — never switch tabs inside the user's window.
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab.active && (await isAgentWindow(tab.windowId))) {
+      await chrome.tabs.update(tabId, { active: true });
+    }
+    const rec: Rec = {
+      recId,
+      kind: opts.kind,
+      since: Date.now(),
+      fps,
+      quality,
+      showClicks: opts.showClicks === true,
+      cursor: opts.cursor ?? "natural",
+      lastScreencastAt: 0,
+      pumping: false,
+      stopListen: () => {},
+    };
+    stopListen = cdp.onCdpEvent((tid, method, params) => {
+      if (tid !== tabId || method !== "Page.screencastFrame") return;
+      rec.lastScreencastAt = Date.now();
+      cdp.send(tabId, "Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
+      toOffscreen({ type: "rec:frame", recId, data: params.data, metadata: params.metadata }).catch(() => {});
+    });
+    rec.stopListen = stopListen;
+    await cdp.send(tabId, "Page.startScreencast", {
+      format: "jpeg",
+      quality,
+      maxWidth: opts.kind === "gif" ? 800 : 1600,
+      maxHeight: opts.kind === "gif" ? 800 : 1600,
+      everyNthFrame: 1,
+    });
+    // Nudge a first frame even on a static page.
+    cdp.send(tabId, "Runtime.evaluate", { expression: "document.body && (document.body.style.outline = document.body.style.outline)" }).catch(() => {});
+    // Adaptive fallback: when macOS occludes a background window, Page.startScreencast pauses.
+    // Once real screencast frames stall for stallMs, capture at pollMs cadence until screencast resumes.
+    const stallMs = Math.max(180, Math.round(1800 / fps));
+    const pollMs = Math.max(66, Math.round(1000 / Math.min(fps, 15)));
+    let cachedMeta: { deviceWidth: number; deviceHeight: number; offsetTop: number } | undefined;
+    rec.pumpTimer = setInterval(async () => {
+      if (recs.get(tabId)?.recId !== recId || rec.pumping) return;
+      if (Date.now() - rec.lastScreencastAt < stallMs) return;
+      rec.pumping = true;
+      try {
+        if (!cachedMeta) {
+          const vp = await cdp.send<{ result?: { value?: { w: number; h: number } } }>(tabId, "Runtime.evaluate", {
+            expression: "({w: innerWidth, h: innerHeight})",
+            returnByValue: true,
+          }).catch(() => null);
+          if (vp?.result?.value?.w) cachedMeta = { deviceWidth: vp.result.value.w, deviceHeight: vp.result.value.h, offsetTop: 0 };
+        }
+        const shot = await Promise.race([
+          cdp.send<{ data: string }>(tabId, "Page.captureScreenshot", { format: "jpeg", quality }),
+          new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+        ]);
+        if (shot?.data && recs.get(tabId)?.recId === recId) {
+          await toOffscreen({ type: "rec:frame", recId, data: shot.data, metadata: cachedMeta }).catch(() => {});
+        }
+      } catch {
+      } finally {
+        rec.pumping = false;
+      }
+    }, pollMs);
+    recs.set(tabId, rec);
+    chrome.action.setBadgeText({ tabId, text: "REC" }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ tabId, color: "#E5484D" }).catch(() => {});
+    // Hard cap: 10 minutes.
+    rec.capTimer = setTimeout(() => {
+      if (recs.get(tabId)?.recId === recId) stopRecording(tabId, {}).catch(() => {});
+    }, 10 * 60_000);
+    return { mimeType: started.mimeType, fps };
+  } catch (e) {
+    stopListen();
+    toOffscreen({ type: "rec:cancel", recId }).catch(() => {});
+    throw e;
+  }
 }
 
 export function noteClick(tabId: number, cssX: number, cssY: number) {
@@ -84,6 +176,8 @@ export async function stopRecording(tabId: number, opts: { filename?: string; do
   const rec = recs.get(tabId);
   if (!rec) throw new Error("This tab is not recording.");
   recs.delete(tabId);
+  clearInterval(rec.pumpTimer);
+  clearTimeout(rec.capTimer);
   chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
   rec.stopListen();
   await cdp.send(tabId, "Page.stopScreencast").catch(() => {});

@@ -1,5 +1,5 @@
-// Each MCP session owns one Chrome tab group per browser profile. State lives in storage.session
-// so it survives service-worker restarts but not a browser restart.
+// Each MCP session owns its own dedicated background Chrome window and tab group per browser profile.
+// State lives in storage.local so it survives service-worker restarts, extension updates, and Chrome restarts.
 
 import { agentFor, type SessionInfo } from "@agentchrome/protocol";
 
@@ -30,11 +30,85 @@ export function prettyClient(client: string): string {
   return agentFor(client).name;
 }
 
+// Serialize mutations to the sessions map and agentWindowIds list so concurrent tool calls never race.
+let storageChain: Promise<unknown> = Promise.resolve();
+function withStorageLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = storageChain.then(fn, fn);
+  storageChain = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+// Serialize window/tab creation per session so parallel calls from the same session don't spawn duplicate windows,
+// while distinct sessions run fully concurrently.
+const sessionOpChains = new Map<string, Promise<unknown>>();
+function withSessionOpLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = sessionOpChains.get(sessionId) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  const cleanup = next.then(
+    () => {
+      if (sessionOpChains.get(sessionId) === cleanup) sessionOpChains.delete(sessionId);
+    },
+    () => {
+      if (sessionOpChains.get(sessionId) === cleanup) sessionOpChains.delete(sessionId);
+    },
+  );
+  sessionOpChains.set(sessionId, cleanup);
+  return next;
+}
+
 let cache: Record<string, SessionState> | null = null;
+let agentWindowCache: Set<number> | null = null;
+
+async function loadAgentWindows(): Promise<Set<number>> {
+  if (!agentWindowCache) {
+    const st = await chrome.storage.local.get(["agentWindowIds", "agentWindowId", "privateWindowId"]);
+    const ids = new Set<number>();
+    if (Array.isArray(st.agentWindowIds)) for (const id of st.agentWindowIds) if (typeof id === "number") ids.add(id);
+    if (typeof st.agentWindowId === "number") ids.add(st.agentWindowId);
+    if (typeof st.privateWindowId === "number") ids.add(st.privateWindowId);
+    // Prune closed windows against Chrome's live window list.
+    const live = new Set((await chrome.windows.getAll().catch(() => [])).map((w) => w.id).filter((id): id is number => id !== undefined));
+    for (const id of ids) if (!live.has(id)) ids.delete(id);
+    agentWindowCache = ids;
+    await saveAgentWindows();
+  }
+  return agentWindowCache;
+}
+
+async function saveAgentWindows() {
+  if (!agentWindowCache) return;
+  const list = [...agentWindowCache];
+  await chrome.storage.local.set({ agentWindowIds: list });
+}
+
+async function registerAgentWindow(windowId: number, priv: boolean) {
+  await withStorageLock(async () => {
+    const ids = await loadAgentWindows();
+    ids.add(windowId);
+    const key = priv ? "privateWindowId" : "agentWindowId";
+    await chrome.storage.local.set({ agentWindowIds: [...ids], [key]: windowId });
+  });
+}
+
+async function unregisterAgentWindow(windowId: number) {
+  await withStorageLock(async () => {
+    const ids = await loadAgentWindows();
+    if (ids.delete(windowId)) await saveAgentWindows();
+    const all = await loadLocked();
+    let changed = false;
+    for (const s of Object.values(all)) {
+      if (s.windowId === windowId) {
+        s.windowId = undefined;
+        changed = true;
+      }
+    }
+    if (changed) await saveLocked();
+  });
+}
 
 // Sessions live in storage.local so they survive extension updates, reloads and Chrome restarts.
 // Entries are removed once their tab group is gone and they have been idle for a day.
-async function load(): Promise<Record<string, SessionState>> {
+async function loadLocked(): Promise<Record<string, SessionState>> {
   if (!cache) {
     cache = ((await chrome.storage.local.get("sessions")).sessions as Record<string, SessionState>) ?? {};
     await reconcile(cache);
@@ -42,15 +116,17 @@ async function load(): Promise<Record<string, SessionState>> {
   return cache;
 }
 
-async function save() {
+async function saveLocked() {
   if (cache) await chrome.storage.local.set({ sessions: cache });
 }
 
-/** Drop stale entries and forget groups/tabs that no longer exist. */
+/** Drop stale entries and forget groups/tabs/windows that no longer exist. */
 async function reconcile(all: Record<string, SessionState>) {
+  const liveWinIds = new Set((await chrome.windows.getAll().catch(() => [])).map((w) => w.id).filter((id): id is number => id !== undefined));
   for (const [id, s] of Object.entries(all)) {
     if (s.groupId !== undefined && !(await groupAlive(s.groupId))) s.groupId = undefined;
-    // Forget an old session only once its tabs are gone, so the idle sweep can still close a group it left open.
+    if (s.windowId !== undefined && !liveWinIds.has(s.windowId)) s.windowId = undefined;
+    // Forget an old session only once its tabs are gone, so the idle sweep can still track open tabs.
     if (s.groupId === undefined && Date.now() - s.lastActive > 86_400_000) {
       delete all[id];
       continue;
@@ -60,17 +136,23 @@ async function reconcile(all: Record<string, SessionState>) {
   await chrome.storage.local.set({ sessions: all });
 }
 
-chrome.tabGroups.onRemoved.addListener(async (group) => {
-  const all = await load();
-  let changed = false;
-  for (const s of Object.values(all)) {
-    if (s.groupId === group.id) {
-      s.groupId = undefined;
-      s.currentTabId = undefined;
-      changed = true;
+chrome.tabGroups.onRemoved.addListener((group) => {
+  void withStorageLock(async () => {
+    const all = await loadLocked();
+    let changed = false;
+    for (const s of Object.values(all)) {
+      if (s.groupId === group.id) {
+        s.groupId = undefined;
+        s.currentTabId = undefined;
+        changed = true;
+      }
     }
-  }
-  if (changed) await save();
+    if (changed) await saveLocked();
+  });
+});
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  void unregisterAgentWindow(windowId);
 });
 
 // A tab the user opens (Cmd+T, the + button) next to an agent's tab would join that agent's group.
@@ -79,7 +161,7 @@ const NEW_TAB = /^(chrome:\/\/newtab\/?|chrome:\/\/new-tab-page\/?)$/;
 async function keepUserTabOut(tab: chrome.tabs.Tab) {
   if (tab.id === undefined || tab.groupId === undefined || tab.groupId < 0) return;
   if (!NEW_TAB.test(tab.pendingUrl || tab.url || "")) return;
-  const all = await load();
+  const all = await withStorageLock(loadLocked);
   if (!Object.values(all).some((s) => s.groupId === tab.groupId)) return;
   await chrome.tabs.ungroup(tab.id).catch(() => {});
 }
@@ -89,35 +171,29 @@ chrome.tabs.onUpdated.addListener((_id, change, tab) => {
 });
 
 export async function getSession(info: SessionInfo): Promise<SessionState> {
-  const all = await load();
-  let s = all[info.id];
-  if (!s) {
-    const pretty = prettyClient(info.client);
-    const sameClient = Object.values(all).filter((x) => x.client === info.client).length;
-    s = {
-      id: info.id,
-      client: info.client,
-      agent: agentFor(info.client).key,
-      title: sameClient ? `${pretty} ${sameClient + 1}` : pretty,
-      agentLabel: sameClient ? `${pretty} ${sameClient + 1}` : pretty,
-      color: COLORS[Object.keys(all).length % COLORS.length]!,
-      lastActive: Date.now(),
-    };
-    all[info.id] = s;
-    // After an update that lost state, reuse an unclaimed group with this agent's name instead of opening a duplicate.
-    const claimed = new Set(Object.values(all).map((x) => x.groupId).filter((g) => g !== undefined));
-    const orphan = (await chrome.tabGroups.query({ title: s.title })).find((g) => !claimed.has(g.id));
-    if (orphan) {
-      s.groupId = orphan.id;
-      s.windowId = orphan.windowId;
-      s.currentTabId = (await chrome.tabs.query({ groupId: orphan.id }))[0]?.id;
+  return withStorageLock(async () => {
+    const all = await loadLocked();
+    let s = all[info.id];
+    if (!s) {
+      const pretty = prettyClient(info.client);
+      const sameClient = Object.values(all).filter((x) => x.client === info.client).length;
+      s = {
+        id: info.id,
+        client: info.client,
+        agent: agentFor(info.client).key,
+        title: sameClient ? `${pretty} ${sameClient + 1}` : pretty,
+        agentLabel: sameClient ? `${pretty} ${sameClient + 1}` : pretty,
+        color: COLORS[Object.keys(all).length % COLORS.length]!,
+        lastActive: Date.now(),
+      };
+      all[info.id] = s;
+      // Forget sessions idle for more than a day.
+      for (const [k, v] of Object.entries(all)) if (v.groupId === undefined && Date.now() - v.lastActive > 86_400_000) delete all[k];
     }
-    // Forget sessions idle for more than a day.
-    for (const [k, v] of Object.entries(all)) if (v.groupId === undefined && Date.now() - v.lastActive > 86_400_000) delete all[k];
-  }
-  s.lastActive = Date.now();
-  await save();
-  return s;
+    s.lastActive = Date.now();
+    await saveLocked();
+    return s;
+  });
 }
 
 export function agentLabel(s: SessionState): string {
@@ -135,13 +211,15 @@ export async function nameGroup(s: SessionState, task: unknown): Promise<void> {
 }
 
 export async function updateSession(s: SessionState) {
-  const all = await load();
-  all[s.id] = s;
-  await save();
+  await withStorageLock(async () => {
+    const all = await loadLocked();
+    all[s.id] = s;
+    await saveLocked();
+  });
 }
 
 export async function allSessions(): Promise<SessionState[]> {
-  return Object.values(await load());
+  return withStorageLock(async () => Object.values(await loadLocked()));
 }
 
 export async function sessionsForTab(tabId: number): Promise<SessionState[]> {
@@ -154,53 +232,63 @@ async function groupAlive(groupId?: number) {
   return chrome.tabGroups.get(groupId).then(() => true, () => false);
 }
 
-// Agents work in one shared background window, so they never swap the tab the user is looking at
-// and never pull Chrome in front of other apps. It is a normal window of this profile, so it has the same logins.
-// Sessions that ask for privacy get a second shared window that is incognito.
-const creating = new Map<boolean, Promise<chrome.windows.Window>>();
-const windowKey = (priv: boolean) => (priv ? "privateWindowId" : "agentWindowId");
-
+// Each agent session gets its own dedicated background Chrome window (same profile logins, or incognito when private=true).
+// Isolating windows per session lets parallel agents screenshot, resize, scroll, and record at the exact same time
+// without flipping each other's active tab, shrinking each other's viewport, or interrupting the user's window.
 export async function isAgentWindow(windowId: number): Promise<boolean> {
-  const st = await chrome.storage.local.get(["agentWindowId", "privateWindowId"]);
-  return windowId === st.agentWindowId || windowId === st.privateWindowId;
+  const ids = await withStorageLock(loadAgentWindows);
+  if (ids.has(windowId)) return true;
+  const sessions = await allSessions();
+  return sessions.some((s) => s.windowId === windowId);
 }
 
-async function agentWindow(priv: boolean): Promise<{ id: number; blankTabId?: number }> {
-  const key = windowKey(priv);
-  const stored = (await chrome.storage.local.get(key))[key] as number | undefined;
-  if (stored !== undefined) {
-    const w = await chrome.windows.get(stored).catch(() => null);
-    if (w && w.type === "normal" && w.incognito === priv) return { id: w.id! };
-  }
+// Serialize window creation across sessions so two concurrent launches cannot race on getLastFocused().
+let windowCreateChain: Promise<unknown> = Promise.resolve();
+function withWindowCreateLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = windowCreateChain.then(fn, fn);
+  windowCreateChain = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+async function createDedicatedWindow(priv: boolean): Promise<{ id: number; blankTabId?: number }> {
   if (priv && !(await chrome.extension.isAllowedIncognitoAccess())) {
     throw new Error(
       `Private windows are turned off for Agent Chrome. Ask the user to open chrome://extensions/?id=${chrome.runtime.id} and turn on "Allow in Incognito", then try again.`,
     );
   }
-  let p = creating.get(priv);
-  if (!p) {
-    p = chrome.windows
-      .create({ focused: false, state: "normal", incognito: priv, url: "about:blank" })
-      .then(async (w) => {
-        await chrome.storage.local.set({ [key]: w!.id });
-        return w!;
-      })
-      .finally(() => creating.delete(priv));
-    creating.set(priv, p);
-  }
-  const w = await p;
-  return { id: w.id!, blankTabId: w.tabs?.[0]?.id };
+  return withWindowCreateLock(async () => {
+    // Remember whether the user was actively focused inside a non-agent Chrome window right before creation.
+    // Never call focused:true if Chrome was NOT focused (that would pull Chrome in front of other desktop apps),
+    // and never restore focus to another agent window.
+    const prev = await chrome.windows.getLastFocused().catch(() => null);
+    const prevIsUserWin = Boolean(prev?.focused && prev.id !== undefined && !(await isAgentWindow(prev.id)));
+    const w = await chrome.windows.create({ focused: false, state: "normal", incognito: priv, url: "about:blank" });
+    if (!w?.id) throw new Error("Chrome could not open a background agent window.");
+    await registerAgentWindow(w.id, priv);
+    if (prevIsUserWin && prev!.id !== w.id) {
+      const fresh = await chrome.windows.get(w.id).catch(() => null);
+      if (fresh?.focused) {
+        await chrome.windows.update(prev!.id!, { focused: true }).catch(() => {});
+      }
+    }
+    return { id: w.id, blankTabId: w.tabs?.[0]?.id };
+  });
 }
 
 async function targetWindow(s: SessionState): Promise<{ id: number; blankTabId?: number }> {
+  const priv = Boolean(s.private);
   if (s.windowId !== undefined) {
     const w = await chrome.windows.get(s.windowId).catch(() => null);
-    if (w && w.type === "normal" && w.incognito === Boolean(s.private)) return { id: w.id! };
+    if (w && w.type === "normal" && w.incognito === priv && (await isAgentWindow(w.id!))) return { id: w.id! };
+    s.windowId = undefined;
   }
-  return agentWindow(Boolean(s.private));
+  const created = await createDedicatedWindow(priv);
+  s.windowId = created.id;
+  await updateSession(s);
+  return created;
 }
 
-/** Switch a session between normal and private browsing. Switching starts a fresh tab group in the other window. */
+/** Switch a session between normal and private browsing. Switching starts a fresh tab group and window. */
 export async function setPrivate(s: SessionState, want: unknown): Promise<void> {
   if (want === undefined || Boolean(want) === Boolean(s.private)) return;
   s.private = Boolean(want);
@@ -213,26 +301,50 @@ export async function setPrivate(s: SessionState, want: unknown): Promise<void> 
 /** Put a tab into the session's group, creating and naming the group when needed. */
 export async function ensureInGroup(s: SessionState, tabId: number): Promise<number> {
   const tab = await chrome.tabs.get(tabId);
+  const tabInAgentWin = await isAgentWindow(tab.windowId);
   if (await groupAlive(s.groupId)) {
     if (tab.groupId !== s.groupId) {
       const g = await chrome.tabGroups.get(s.groupId!);
-      if (g.windowId !== tab.windowId) await chrome.tabs.move(tabId, { windowId: g.windowId, index: -1 });
-      await chrome.tabs.group({ groupId: s.groupId!, tabIds: [tabId] });
+      const groupInAgentWin = await isAgentWindow(g.windowId);
+      if (g.windowId !== tab.windowId) {
+        if (tabInAgentWin && !groupInAgentWin) {
+          // Never move a newly created agent-window tab out into a user's window; start the group in the agent window.
+          s.groupId = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } });
+          await chrome.tabGroups.update(s.groupId, { title: s.title, color: s.color, collapsed: false });
+        } else {
+          await chrome.tabs.move(tabId, { windowId: g.windowId, index: -1 });
+          await chrome.tabs.group({ groupId: s.groupId!, tabIds: [tabId] });
+        }
+      } else {
+        await chrome.tabs.group({ groupId: s.groupId!, tabIds: [tabId] });
+      }
     }
   } else {
     s.groupId = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } });
     await chrome.tabGroups.update(s.groupId, { title: s.title, color: s.color, collapsed: false });
   }
-  s.windowId = tab.windowId;
+  // Only track the window as the session's own window if it is an agent window (never claim a user window).
+  if (tabInAgentWin) s.windowId = tab.windowId;
   await updateSession(s);
   return s.groupId!;
 }
 
-export async function createTab(s: SessionState, url = "about:blank", active = false): Promise<chrome.tabs.Tab> {
-  let { id: windowId, blankTabId } = await targetWindow(s);
+async function createTabLocked(s: SessionState, url = "about:blank", active = false): Promise<chrome.tabs.Tab> {
+  let windowId: number | undefined;
+  let blankTabId: number | undefined;
+  // Check an existing live group in an agent window BEFORE targetWindow(s) so we never spawn and leak an unused window.
   if (await groupAlive(s.groupId)) {
-    windowId = (await chrome.tabGroups.get(s.groupId!)).windowId;
-    blankTabId = undefined;
+    const g = await chrome.tabGroups.get(s.groupId!);
+    const gw = await chrome.windows.get(g.windowId).catch(() => null);
+    if (gw && gw.type === "normal" && gw.incognito === Boolean(s.private) && (await isAgentWindow(g.windowId))) {
+      windowId = g.windowId;
+      s.windowId = g.windowId;
+    }
+  }
+  if (windowId === undefined) {
+    const target = await targetWindow(s);
+    windowId = target.id;
+    blankTabId = target.blankTabId;
   }
   // A new agent window opens with one blank tab: use it rather than leaving it behind.
   const tab = blankTabId !== undefined
@@ -244,18 +356,36 @@ export async function createTab(s: SessionState, url = "about:blank", active = f
   return tab;
 }
 
+export async function createTab(s: SessionState, url = "about:blank", active = false): Promise<chrome.tabs.Tab> {
+  return withSessionOpLock(s.id, () => createTabLocked(s, url, active));
+}
+
+/** Ensure this session has at least one tab in its own group without creating duplicates on concurrent calls. */
+export async function ensureSessionTabs(s: SessionState): Promise<chrome.tabs.Tab[]> {
+  return withSessionOpLock(s.id, async () => {
+    let tabs = await groupTabs(s);
+    if (tabs.length === 0) {
+      await createTabLocked(s);
+      tabs = await groupTabs(s);
+    }
+    return tabs;
+  });
+}
+
 export async function groupTabs(s: SessionState): Promise<chrome.tabs.Tab[]> {
   if (!(await groupAlive(s.groupId))) return [];
   return chrome.tabs.query({ groupId: s.groupId });
 }
 
 async function addAlias(from: number, to: number) {
-  const { tabAliases = {} } = (await chrome.storage.local.get("tabAliases")) as { tabAliases?: Record<string, number> };
-  for (const k of Object.keys(tabAliases)) if (tabAliases[k] === from) tabAliases[k] = to;
-  tabAliases[from] = to;
-  const keys = Object.keys(tabAliases);
-  for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete tabAliases[k];
-  await chrome.storage.local.set({ tabAliases });
+  await withStorageLock(async () => {
+    const { tabAliases = {} } = (await chrome.storage.local.get("tabAliases")) as { tabAliases?: Record<string, number> };
+    for (const k of Object.keys(tabAliases)) if (tabAliases[k] === from) tabAliases[k] = to;
+    tabAliases[from] = to;
+    const keys = Object.keys(tabAliases);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete tabAliases[k];
+    await chrome.storage.local.set({ tabAliases });
+  });
 }
 
 /** The tab's current id, following ids Chrome replaced when it unloaded the tab. */
@@ -290,14 +420,21 @@ export async function resolveTab(s: SessionState, tabId: unknown, createIfEmpty 
     const t = await chrome.tabs.get(s.currentTabId).catch(() => null);
     if (t) return wake(t);
   }
-  const inGroup = await groupTabs(s);
-  if (inGroup[0]) {
-    s.currentTabId = inGroup[0].id!;
-    await updateSession(s);
-    return s.currentTabId;
-  }
-  if (!createIfEmpty) throw new Error("This session has no tabs yet. Call tabs_create or navigate first.");
-  return (await createTab(s)).id!;
+  return withSessionOpLock(s.id, async () => {
+    // Re-check inside per-session lock so concurrent calls don't create duplicate initial tabs.
+    if (s.currentTabId !== undefined) {
+      const t = await chrome.tabs.get(s.currentTabId).catch(() => null);
+      if (t) return wake(t);
+    }
+    const inGroup = await groupTabs(s);
+    if (inGroup[0]) {
+      s.currentTabId = inGroup[0].id!;
+      await updateSession(s);
+      return wake(inGroup[0]);
+    }
+    if (!createIfEmpty) throw new Error("This session has no tabs yet. Call tabs_create or navigate first.");
+    return (await createTabLocked(s)).id!;
+  });
 }
 
 // ---------------- cleanup ----------------

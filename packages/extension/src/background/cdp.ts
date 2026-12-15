@@ -228,6 +228,8 @@ export async function attach(tabId: number): Promise<void> {
       chrome.debugger.sendCommand({ tabId }, "Network.enable", { maxTotalBufferSize: 10_000_000 }),
       chrome.debugger.sendCommand({ tabId }, "Page.enable"),
       chrome.debugger.sendCommand({ tabId }, "Inspector.enable"),
+      // Keep focus/IntersectionObserver/events responsive in background windows without raising OS focus.
+      chrome.debugger.sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}),
     ]).catch(() => {});
     const tree: any = await chrome.debugger.sendCommand({ tabId }, "Page.getFrameTree").catch(() => null);
     if (tree?.frameTree?.frame?.id) state(tabId).mainFrameId = tree.frameTree.frame.id;
