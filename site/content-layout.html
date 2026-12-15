@@ -6,6 +6,7 @@
 <meta property="og:type" content="article"><meta property="og:title" content="__TITLE__"><meta property="og:description" content="__DESCRIPTION__"><meta property="og:url" content="__CANONICAL__"><meta property="og:image" content="__SERVER__/social-card.png"><meta property="og:site_name" content="Agent Chrome">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="__TITLE__"><meta name="twitter:description" content="__DESCRIPTION__"><meta name="twitter:image" content="__SERVER__/social-card.png">
 <link rel="icon" href="/logo.svg"><link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+__ANALYTICS__
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 __JSONLD__
 <style>
@@ -47,15 +48,15 @@ footer{max-width:1180px;margin:0 auto;padding:28px 24px 48px;border-top:1px soli
 </style></head>
 <body>
 <header class="top"><a href="/"><img src="/logo.svg" width="26" height="26" alt=""></a><a href="/">Agent Chrome</a>
-<nav class="r"><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/use-cases">Use cases</a><a href="https://github.com/ShadowWalker2014/agentchrome">GitHub</a></nav></header>
+<nav class="r"><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/use-cases">Use cases</a><a href="https://github.com/kaijiabo/agentchrome">GitHub</a></nav></header>
 <div class="wrap">
 <aside>__NAV__</aside>
 <article>
 __BODY__
 <p class="meta">Updated __UPDATED__ · Agent Chrome is open source (MIT) and operated by Circo, Inc.</p>
 <section class="cta"><h2>Try Agent Chrome</h2><p>One command sets up every agent on your machine. Or add <code>__SERVER__/mcp</code> as a connector in Claude or ChatGPT.</p>
-<div class="cmd"><span>curl -fsSL __SERVER__/install | sh</span><button onclick="navigator.clipboard.writeText('curl -fsSL __SERVER__/install | sh');this.textContent='Copied'">Copy</button></div>
-<div class="links"><a href="/docs/install">Install guide</a><a href="https://github.com/ShadowWalker2014/agentchrome">GitHub</a><a href="/agentchrome-extension.zip">Download the extension</a></div></section>
+<div class="cmd"><span>curl -fsSL __SERVER__/install | sh</span><button onclick="window.datafast?.('copy_install_cmd',{page:location.pathname});navigator.clipboard.writeText('curl -fsSL __SERVER__/install | sh').then(()=>{this.textContent='Copied'}).catch(()=>{})">Copy</button></div>
+<div class="links"><a href="/docs/install">Install guide</a><a href="https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj" data-fast-goal="click_chrome_web_store" data-fast-goal-placement="docs">Chrome Web Store</a><a href="https://github.com/kaijiabo/agentchrome">GitHub</a><a href="/agentchrome-extension.zip">Download the extension</a></div></section>
 </article>
 </div>
 <footer><span>© 2026 Circo, Inc.</span><a href="/">Home</a><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/use-cases">Use cases</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="/llms.txt">llms.txt</a></footer>
