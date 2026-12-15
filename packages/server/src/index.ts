@@ -330,6 +330,58 @@ const app: ExportedHandler<Env> = {
       );
     }
 
+    // First-party DataFast analytics proxy on agentchrome.dev (bypasses ad blockers while forwarding real visitor IP).
+    if (url.hostname === "agentchrome.dev" && path === "/js/script.js" && (request.method === "GET" || request.method === "HEAD")) {
+      try {
+        const upstream = await fetch("https://datafa.st/js/script.js", {
+          method: request.method,
+          cf: { cacheTtlByStatus: { "200-299": 3600, "400-599": 0 } },
+        } as RequestInit);
+        const headers = new Headers({
+          "content-type": upstream.headers.get("content-type") ?? "application/javascript; charset=utf-8",
+          "cache-control": upstream.ok ? "public, max-age=3600" : "no-store",
+        });
+        return new Response(request.method === "HEAD" ? null : upstream.body, { status: upstream.status, headers });
+      } catch {
+        return new Response("", { status: 502, headers: { "cache-control": "no-store" } });
+      }
+    }
+    if (url.hostname === "agentchrome.dev" && path === "/api/events" && (request.method === "POST" || request.method === "OPTIONS")) {
+      const reqOrigin = request.headers.get("origin");
+      if (reqOrigin && reqOrigin !== "https://agentchrome.dev") return err(403, "Forbidden");
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "access-control-allow-origin": "https://agentchrome.dev",
+            "access-control-allow-methods": "POST, OPTIONS",
+            "access-control-allow-headers": "content-type",
+            "cache-control": "no-store",
+          },
+        });
+      }
+      const len = Number(request.headers.get("content-length") ?? "0");
+      if (Number.isFinite(len) && len > 16_384) return err(413, "Payload too large");
+      const raw = await request.text();
+      if (raw.length > 16_384) return err(413, "Payload too large");
+      const headers = new Headers({ "content-type": request.headers.get("content-type") ?? "application/json" });
+      for (const h of ["user-agent", "referer", "accept", "accept-language"]) {
+        const v = request.headers.get(h);
+        if (v) headers.set(h, v);
+      }
+      if (ip && ip !== "unknown") headers.set("x-datafast-real-ip", ip);
+      try {
+        const upstream = await fetch("https://datafa.st/api/events", { method: "POST", headers, body: raw });
+        const outHeaders = new Headers({
+          "content-type": upstream.headers.get("content-type") ?? "application/json",
+          "cache-control": "no-store",
+        });
+        return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+      } catch {
+        return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      }
+    }
+
     if (path === "/api/info") {
       return json({ name: "agentchrome", version: VERSION, mcpUrl: `${origin}/mcp`, signup: env.SIGNUP_MODE === "closed" ? "closed" : "open" });
     }

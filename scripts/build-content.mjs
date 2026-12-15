@@ -113,10 +113,11 @@ export function buildContent({ root, pub, server, layout }) {
   // sitemap + robots
   const urls = ["", "privacy", "terms", "support", ...new Set(pages.map((p) => p.meta.slug.split("/")[0])), ...pages.map((p) => p.meta.slug)];
   const uniq = [...new Set(urls)];
+  const HOME_UPDATED = "2026-12-15";
   writeFileSync(
     join(pub, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${uniq
-      .map((u) => `  <url><loc>${server}/${u}</loc><lastmod>${pages.find((p) => p.meta.slug === u)?.meta.updated ?? "2026-11-04"}</lastmod></url>`)
+      .map((u) => `  <url><loc>${server}/${u}</loc><lastmod>${u === "" ? HOME_UPDATED : (pages.find((p) => p.meta.slug === u)?.meta.updated ?? "2026-11-04")}</lastmod></url>`)
       .join("\n")}\n</urlset>\n`,
   );
   writeFileSync(join(pub, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /authorize\nDisallow: /connect\nDisallow: /api/\nDisallow: /a/\n\nSitemap: ${server}/sitemap.xml\n`);
@@ -128,7 +129,7 @@ export function buildContent({ root, pub, server, layout }) {
   const group = (type) => pages.filter((p) => (p.meta.type ?? "guide") === type).map((p) => `- [${p.meta.title}](${server}/${p.meta.slug}): ${p.meta.description}`).join("\n");
   writeFileSync(
     join(pub, "llms.txt"),
-    `# Agent Chrome\n\n> Agent Chrome is an open-source Chrome extension and remote MCP server that lets AI agents (Claude Code, Codex, Gemini CLI, Antigravity, Grok, Muse, Cursor, opencode, Claude.ai, ChatGPT) use the user's real, signed-in Chrome profiles. Each agent works in its own tab group; it can click, type, read pages, upload files, handle dialogs, take screenshots and record video. MCP endpoint: ${server}/mcp (OAuth 2.1 or API key). Install: curl -fsSL ${server}/install | sh. Source: https://github.com/ShadowWalker2014/agentchrome (MIT). Operated by Circo, Inc.\n\n## Docs\n${group("docs")}\n\n## Guides\n${group("guide")}\n\n## Comparisons\n${group("compare")}\n\n## Use cases\n${group("use-case")}\n\n## Optional\n- [Full text of all pages](${server}/llms-full.txt)\n- [Privacy policy](${server}/privacy)\n- [Terms of service](${server}/terms)\n`,
+    `# Agent Chrome\n\n> Agent Chrome (v0.1.5) is an open-source Chrome extension and remote MCP server that lets AI agents (Claude Code, Codex, Gemini CLI, Antigravity, Grok, Muse, Cursor, opencode, Windsurf, Copilot, Claude.ai, ChatGPT) control the user's real, signed-in Chrome profiles. Each agent session runs in its own dedicated background Chrome window with an isolated tab group, enabling parallel agents on the same Chrome profile with zero OS focus stealing or user-tab switching. Supports multi-profile routing, private (incognito) sessions, occluded full-page stitched screenshots up to 16,000 CSS px, clean human-cursor MP4 recordings, one-call smooth scroll MP4 clips, native HTML5 drag-and-drop, file uploads without OS pickers, JS/beforeunload dialog handling, and live DevTools console/network inspection. MCP endpoint: ${server}/mcp (OAuth 2.1 or API key). Install: curl -fsSL ${server}/install | sh. Chrome Web Store: https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj. Source: https://github.com/kaijiabo/agentchrome (MIT). Operated by Circo, Inc.\n\n## Docs\n${group("docs")}\n\n## Guides\n${group("guide")}\n\n## Comparisons\n${group("compare")}\n\n## Use cases\n${group("use-case")}\n\n## Optional\n- [Full text of all pages](${server}/llms-full.txt)\n- [Privacy policy](${server}/privacy)\n- [Terms of service](${server}/terms)\n`,
   );
   writeFileSync(join(pub, "llms-full.txt"), pages.map((p) => `# ${p.meta.title}\nURL: ${server}/${p.meta.slug}\n\n${p.body}\n`).join("\n---\n\n"));
   return pages.length;

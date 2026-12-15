@@ -1,212 +1,1275 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent Chrome — let your coding agents use your real Chrome</title>
-<meta name="description" content="Agent Chrome lets coding agents like Claude Code, Codex, Gemini and Grok use your real Chrome profiles, with the sites you're already signed into. Open source.">
-<meta property="og:title" content="Agent Chrome"><meta property="og:description" content="Let your coding agents use the Chrome you already use."><meta property="og:image" content="/social-card.png"><meta name="twitter:card" content="summary_large_image">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Chrome — Your real Chrome, for AI agents</title>
+<meta name="description" content="Open-source Chrome extension and MCP server for Claude Code, Codex, Gemini CLI, Cursor, Claude.ai and ChatGPT. Run parallel agents in dedicated background windows across your signed-in Chrome profiles with zero focus stealing.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Agent Chrome">
+<meta property="og:title" content="Agent Chrome — Your real Chrome, for AI agents">
+<meta property="og:description" content="Parallel background Chrome windows for AI coding agents and chat apps. Zero focus stealing, signed-in profiles, 16,000 px screenshots, smooth scroll MP4s. MIT open source.">
+<meta property="og:url" content="__SERVER__/">
+<meta property="og:image" content="__SERVER__/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Agent Chrome — Your real Chrome, for AI agents">
+<meta name="twitter:description" content="Parallel background Chrome windows. Zero focus stealing. Every signed-in profile. MIT open source.">
+<meta name="twitter:image" content="__SERVER__/social-card.png">
 <link rel="icon" href="/logo.svg">
 <link rel="canonical" href="__SERVER__/">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "name": "Agent Chrome", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Windows, Linux (Google Chrome 120+)", "description": "Open-source Chrome extension and remote MCP server that lets AI agents like Claude Code, Codex, Gemini CLI, Grok and Cursor use your real, signed-in Chrome profiles.", "url": "https://agentchrome.dev", "downloadUrl": "https://agentchrome.dev/agentchrome-extension.zip", "softwareHelp": "https://agentchrome.dev/docs", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": "https://agentchrome.dev/#org"}, "sameAs": ["https://github.com/ShadowWalker2014/agentchrome"]}, {"@type": "Organization", "@id": "https://agentchrome.dev/#org", "name": "Circo, Inc.", "url": "https://circo.so", "logo": "https://agentchrome.dev/icon-512.png", "email": "support@agentchrome.dev"}, {"@type": "WebSite", "name": "Agent Chrome", "url": "https://agentchrome.dev"}]}</script>
-
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/showcase.css">
+__ANALYTICS__
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Agent Chrome",
+      "applicationCategory": "DeveloperApplication",
+      "softwareVersion": "0.1.5",
+      "operatingSystem": "macOS, Windows, Linux (Google Chrome 120+)",
+      "description": "Open-source Chrome extension and remote MCP server that lets AI agents like Claude Code, Codex, Gemini CLI, Antigravity, Grok, Cursor, opencode, Claude.ai and ChatGPT control your real, signed-in Chrome profiles in parallel dedicated background windows without stealing OS focus or interrupting your active tab.",
+      "url": "__SERVER__",
+      "installUrl": "https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj",
+      "downloadUrl": "__SERVER__/agentchrome-extension.zip",
+      "softwareHelp": "__SERVER__/docs",
+      "license": "https://opensource.org/licenses/MIT",
+      "featureList": [
+        "Dedicated background Chrome window per agent session with zero OS focus stealing",
+        "Parallel multi-agent execution on the same Chrome profile without tab or viewport collisions",
+        "Signed-in multi-profile switching plus isolated private (incognito) browsing mode",
+        "Occluded full-page stitched screenshots up to 16,000 CSS px including lazy-loaded pages and inner scroll panels",
+        "Clean human-cursor MP4 screen recordings, one-call smooth scroll MP4 clips and animated GIF export",
+        "Native HTML5 drag and drop, file uploads without OS picker dialogs, and JS/beforeunload dialog handling",
+        "Live DevTools console logs, network request inspection with response bodies, accessibility tree and JavaScript execution",
+        "OAuth 2.1 and SHA-256 hashed account keys, single-use pairing codes, local mode and one-script Cloudflare self-hosting"
+      ],
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "publisher": { "@id": "__SERVER__/#org" },
+      "sameAs": [
+        "https://github.com/kaijiabo/agentchrome",
+        "https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj"
+      ]
+    },
+    {
+      "@type": "Organization",
+      "@id": "__SERVER__/#org",
+      "name": "Circo, Inc.",
+      "url": "https://circo.so",
+      "logo": "__SERVER__/icon-512.png",
+      "email": "support@agentchrome.dev"
+    },
+    {
+      "@type": "WebSite",
+      "name": "Agent Chrome",
+      "url": "__SERVER__"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How does Agent Chrome avoid stealing OS focus or switching my active Chrome tab?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Every agent session runs inside its own dedicated background Chrome window with an isolated tab group. DOM input, screenshots, and recordings dispatch directly to that background window without raising Chrome or switching tabs in your foreground window."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can multiple AI agents run in parallel on the same Chrome profile?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Each agent session gets its own isolated background window and named tab group inside the same signed-in Chrome profile, so Claude Code, Codex, Gemini CLI, and Cursor can run screenshots, resizes, form fills, and video clips simultaneously without colliding."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How is Agent Chrome different from Playwright MCP, Chrome DevTools MCP, and OS GUI drivers?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Playwright MCP opens a logged-out headless browser that triggers bot checks. Chrome DevTools MCP requires a debug port and shares one active context. OS GUI drivers cannot read DOM, network bodies, or console logs and fight over desktop focus. Agent Chrome runs inside your real signed-in Chrome with parallel background windows, full DevTools access, native HTML5 drag-and-drop, file uploads, and OAuth 2.1 remote MCP."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I switch Chrome profiles and use private (incognito) browsing?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Pair Personal, Work, or client profiles once and route by name via list_browsers and select_browser. Pass private: true on tabs_context to launch an isolated incognito window with zero cookies."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do full-page screenshots and smooth scrolling MP4 recordings work while Chrome is in the background?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Agent Chrome captures occluded full-page stitched screenshots up to 16,000 CSS pixels (including lazy-loaded images and inner scroll panels), clean human-cursor MP4 clips, one-call smooth scrolling MP4 videos, and animated GIFs without bringing Chrome to the front."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Agent Chrome handle drag-and-drop, file uploads, and Leave site dialogs?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Agent Chrome dispatches native HTML5 DataTransfer drag-and-drop events, attaches files directly to inputs without opening the OS file picker, and intercepts JavaScript alert, confirm, prompt, and beforeunload dialogs via handle_dialog so agents never hang."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Agent Chrome secure and open source? Can I self-host or run it locally?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Agent Chrome is MIT open source and free to use. It supports OAuth 2.1, SHA-256 hashed keys, single-use pairing codes, per-site approval, one-click Stop/Pause in the toolbar popup, one-script Cloudflare self-hosting, and 100% local mode via agentchrome setup --local and agentchrome serve."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0A0A0B;--bg2:#111113;--fg:#FAFAFA;--muted:#A1A1AA;--subtle:#71717A;--line:rgba(255,255,255,.08);--card:rgba(255,255,255,.025);--blue:#2F6BFF;--blue2:#5B8DFF}
-*{box-sizing:border-box}html{background:var(--bg);scroll-behavior:smooth}
-body{margin:0;color:var(--fg);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.011em;-webkit-font-smoothing:antialiased;
-  background:radial-gradient(900px 480px at 50% -140px,rgba(47,107,255,.24),transparent 70%),var(--bg)}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(700px 420px at 50% 0,#000,transparent);opacity:.5}
+:root{
+  --bg:#09090B;
+  --bg-elev:#0F0F13;
+  --bg-card:#121217;
+  --fg:#FAFAFA;
+  --fg-soft:#D4D4D8;
+  --muted:#A1A1AA;
+  --subtle:#71717A;
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.15);
+  --blue:#2F6BFF;
+  --blue-hi:#4C82FF;
+  --blue-lo:#1F55F0;
+  --blue-soft:#8EB0FF;
+  --blue-bg:rgba(47,107,255,.13);
+  --blue-line:rgba(47,107,255,.38);
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth;color-scheme:dark}
+body{
+  margin:0;
+  color:var(--fg);
+  font:15.5px/1.55 var(--sans);
+  letter-spacing:-.011em;
+  -webkit-font-smoothing:antialiased;
+  background:radial-gradient(960px 440px at 50% -110px,rgba(47,107,255,.22),transparent 68%),var(--bg);
+  overflow-x:hidden;
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:72px 72px;
+  mask-image:radial-gradient(760px 420px at 50% 0,#000,transparent 82%);
+  opacity:.38;
+  z-index:0;
+}
 a{color:inherit}
-main{position:relative;max-width:1120px;margin:0 auto;padding:20px 24px 96px}
-nav{display:flex;align-items:center;gap:10px;height:52px;font-weight:600;font-size:15px;letter-spacing:-.02em}
-nav img{border-radius:8px}
-nav .links{margin-left:auto;display:flex;align-items:center;gap:4px}
-nav .links a{color:var(--muted);text-decoration:none;font-weight:500;font-size:14px;padding:6px 12px;border-radius:8px}
-nav .links a:hover{color:var(--fg);background:var(--card)}
-.star{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 12px;border-radius:9px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line);color:var(--fg)!important;text-decoration:none;font-weight:500;font-size:14px;transition:background .15s}
-.star:hover{background:rgba(255,255,255,.1)}
-.star svg{width:16px;height:16px}
-.star b{display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:7px;background:rgba(255,255,255,.08);font-weight:500;font-variant-numeric:tabular-nums}
-.hero{text-align:center;padding:72px 0 0}
-.badge{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-radius:999px;font-size:13px;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);background:var(--card);text-decoration:none}
-.badge i{width:6px;height:6px;border-radius:50%;background:var(--blue2);box-shadow:0 0 10px var(--blue2)}
-.badge:hover{color:var(--fg)}
-h1{font-size:clamp(38px,5.6vw,64px);font-weight:600;line-height:1.04;letter-spacing:-.045em;margin:22px auto 18px;max-width:1000px;text-wrap:balance}
-h1 em{font-style:normal;background:linear-gradient(180deg,#9DBBFF,#3D74FF);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{font-size:18.5px;color:var(--muted);max-width:660px;margin:0 auto}
-.cmd{margin:34px auto 10px;max-width:600px;display:flex;align-items:center;gap:12px;height:54px;padding:0 6px 0 18px;border-radius:12px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line),0 20px 40px -20px rgba(0,0,0,.6);font:14px "JetBrains Mono",ui-monospace,Menlo,monospace;text-align:left}
-.cmd span{flex:1;overflow-x:auto;white-space:nowrap;scrollbar-width:none}.cmd b{color:var(--subtle);font-weight:400;margin-right:8px}
-.cmd button{height:42px;padding:0 18px;border:0;border-radius:8px;background:var(--blue);color:#fff;font:500 14px Inter,system-ui;cursor:pointer;box-shadow:inset 0 -1px 0 rgba(0,0,0,.15)}
-.cmd button:hover{background:#1F55F0}
-.sub{font-size:13.5px;color:var(--subtle);margin:0}
-.sub a{color:var(--muted)}
-.ctas{display:flex;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;text-decoration:none;font-weight:500;font-size:14.5px;box-shadow:inset 0 0 0 1px var(--line);background:var(--card);color:var(--fg)}
-.btn:hover{background:rgba(255,255,255,.07)}
-.btn svg{width:16px;height:16px}
-.demo{margin:56px auto 0;max-width:1000px;border-radius:16px;padding:3px;background:var(--blue);box-shadow:0 0 0 1px rgba(47,107,255,.5),0 0 50px rgba(47,107,255,.35),0 40px 120px -20px rgba(47,107,255,.35)}
-.demo .win{border-radius:13px;overflow:hidden;background:#fff}
-.demo .bar{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;background:#1A1A1D}
-.demo .bar i{width:11px;height:11px;border-radius:50%;background:#3A3A3F}
-.demo .tab{margin-left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:7px;background:rgba(47,107,255,.25);color:#BFD2FF;font-size:12.5px;font-weight:500}
-.demo .tab::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--blue2)}
-.demo .tab.b{background:rgba(14,165,198,.2);color:#A5E6F5}.demo .tab.b::before{background:#22C3E6}
-.demo img{display:block;width:100%;height:auto}
-.caption{text-align:center;color:var(--subtle);font-size:13.5px;margin:14px 0 0}
-.agents{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:72px auto 0;max-width:900px}
-.agents .label{width:100%;text-align:center;color:var(--subtle);font-size:13px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.08em}
-.ag{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 7px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);background:var(--card);font-size:14px;color:#D4D4D8}
-.ag i{width:26px;height:26px;border-radius:8px;background:#fff;display:grid;place-items:center;color:#0A0A0B}
-.ag i svg{width:16px;height:16px;display:block}
-h2{font-size:clamp(28px,4vw,38px);font-weight:600;letter-spacing:-.035em;margin:120px 0 10px;text-align:center;line-height:1.1}
-.h2sub{text-align:center;color:var(--muted);margin:0 auto 44px;max-width:640px}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.panel{border-radius:16px;background:var(--bg2);box-shadow:0 0 0 1px var(--line);overflow:hidden;display:flex;flex-direction:column}
-.panel .media{background:#fff;border-bottom:1px solid var(--line);aspect-ratio:1600/946;overflow:hidden}
-.panel .media img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
-.panel .media.dark{background:#0E0E10;display:grid;place-items:center;padding:20px}
-.panel .media.dark img{width:auto;height:100%;max-height:420px;object-fit:contain;border-radius:12px;box-shadow:0 0 0 1px var(--line),0 20px 40px -10px rgba(0,0,0,.6)}
-.panel .txt{padding:22px 24px 26px}
-.panel h3{margin:0 0 6px;font-size:17px;font-weight:600;letter-spacing:-.02em}
-.panel p{margin:0;color:var(--muted);font-size:15px}
-.panel code,.small code,li code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:12.5px;color:#D4D4D8;background:rgba(255,255,255,.06);padding:2px 6px;border-radius:6px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
-.card{background:var(--bg);padding:26px}.card h3{margin:0 0 6px;font-size:15.5px;font-weight:600;letter-spacing:-.015em}.card p{margin:0;color:var(--muted);font-size:14.5px}
-.card svg{width:20px;height:20px;margin-bottom:14px;color:var(--blue2)}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;counter-reset:s}
-.step{position:relative;padding:24px;border-radius:16px;background:var(--bg2);box-shadow:0 0 0 1px var(--line)}
-.step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-weight:600;font-size:13px;margin-bottom:14px;box-shadow:0 0 0 5px rgba(47,107,255,.18)}
-.step h3{margin:0 0 6px;font-size:16px;font-weight:600}.step p{margin:0;color:var(--muted);font-size:14.5px}
-pre{background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px var(--line);border-radius:12px;padding:20px;overflow-x:auto;font:13px/1.7 "JetBrains Mono",ui-monospace,Menlo,monospace;color:#D4D4D8;margin:0}
-pre .c{color:var(--subtle)}
-.chat{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.chat .panel .txt ol{margin:10px 0 0;padding-left:20px;color:var(--muted);font-size:14.5px}.chat li{margin:5px 0}
-.chat .logo{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.chat .logo i{width:30px;height:30px;border-radius:9px;background:#fff;display:grid;place-items:center;color:#0A0A0B}.chat .logo i svg{width:18px;height:18px}
-.final{text-align:center;margin-top:120px;padding:56px 24px;border-radius:20px;background:radial-gradient(600px 240px at 50% 0,rgba(47,107,255,.22),transparent),var(--bg2);box-shadow:0 0 0 1px var(--line)}
-.final h2{margin:0 0 10px}
-.final .ctas{margin-top:24px}
-.btn.primary{background:var(--blue);box-shadow:none}.btn.primary:hover{background:#1F55F0}
-footer{margin-top:72px;padding-top:28px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:18px;color:var(--subtle);font-size:13.5px}footer a{text-decoration:none}footer a:hover{color:var(--fg)}
+img,video{max-width:100%}
+code{
+  font-family:var(--mono);
+  font-size:12px;
+  color:var(--fg-soft);
+  background:rgba(255,255,255,.06);
+  padding:2px 6px;
+  border-radius:5px;
+}
+
+/* Scroll-triggered reveal animations */
+.js [data-reveal]{
+  opacity:0;
+  transform:translateY(22px);
+  transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);
+}
+.js [data-reveal="in"]{
+  opacity:1;
+  transform:translateY(0);
+}
+.js [data-reveal][data-delay="1"]{transition-delay:.07s}
+.js [data-reveal][data-delay="2"]{transition-delay:.14s}
+.js [data-reveal][data-delay="3"]{transition-delay:.21s}
+@media (prefers-reduced-motion:reduce){
+  .js [data-reveal]{opacity:1;transform:none;transition:none}
+}
+
+/* Frosted sticky nav */
+.topbar{
+  position:sticky;
+  top:0;
+  z-index:40;
+  background:rgba(9,9,11,.78);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+nav{
+  max-width:1120px;
+  margin:0 auto;
+  padding:0 24px;
+  height:58px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.brand{
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  text-decoration:none;
+  font-weight:600;
+  font-size:15px;
+  letter-spacing:-.02em;
+}
+.brand img{border-radius:8px;display:block}
+.nav-links{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  margin-left:18px;
+}
+.nav-links a{
+  color:var(--muted);
+  text-decoration:none;
+  font-size:13.5px;
+  font-weight:500;
+  padding:6px 11px;
+  border-radius:8px;
+  transition:color .15s,background .15s;
+}
+.nav-links a:hover{color:var(--fg);background:rgba(255,255,255,.05)}
+.nav-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.nav-cws{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  height:33px;
+  padding:0 13px;
+  border-radius:8px;
+  background:linear-gradient(180deg,var(--blue-hi),var(--blue-lo));
+  color:#fff;
+  text-decoration:none;
+  font-size:13px;
+  font-weight:500;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2);
+}
+.nav-cws:hover{filter:brightness(1.08)}
+.nav-cws svg{width:14px;height:14px}
+.star{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  height:33px;
+  padding:0 4px 0 11px;
+  border-radius:8px;
+  background:rgba(255,255,255,.05);
+  box-shadow:inset 0 0 0 1px var(--line);
+  color:var(--fg);
+  text-decoration:none;
+  font-weight:500;
+  font-size:13px;
+}
+.star:hover{background:rgba(255,255,255,.09)}
+.star svg{width:15px;height:15px}
+.star b{
+  display:inline-flex;
+  align-items:center;
+  height:25px;
+  padding:0 8px;
+  border-radius:6px;
+  background:rgba(255,255,255,.07);
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+}
+
+main{
+  position:relative;
+  z-index:1;
+  max-width:1120px;
+  margin:0 auto;
+  padding:0 24px 64px;
+}
+
+/* Hero — ultra-tight copy, massive live visual above the fold */
+.hero{
+  text-align:center;
+  padding:42px 0 0;
+}
+.pill{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:30px;
+  padding:5px 13px 5px 7px;
+  border-radius:999px;
+  font-size:12.5px;
+  line-height:1.25;
+  color:var(--fg-soft);
+  background:rgba(255,255,255,.035);
+  box-shadow:inset 0 0 0 1px var(--line);
+  text-decoration:none;
+}
+.pill:hover{background:rgba(255,255,255,.065)}
+.pill .ver{
+  display:inline-flex;
+  align-items:center;
+  height:20px;
+  padding:0 7px;
+  border-radius:999px;
+  background:var(--blue-bg);
+  color:var(--blue-soft);
+  font:500 11px/1 var(--mono);
+  box-shadow:inset 0 0 0 1px var(--blue-line);
+}
+h1{
+  font-size:clamp(42px,6vw,68px);
+  font-weight:600;
+  line-height:1.02;
+  letter-spacing:-.045em;
+  margin:16px auto 14px;
+  max-width:820px;
+  text-wrap:balance;
+}
+h1 em{
+  font-style:normal;
+  background:linear-gradient(180deg,#A8C4FF 0%,#4C82FF 55%,#2F6BFF 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+.lead{
+  font-size:18px;
+  color:var(--muted);
+  max-width:660px;
+  margin:0 auto;
+}
+.hero-bar{
+  margin:24px auto 0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.cmd{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  height:46px;
+  padding:0 5px 0 16px;
+  border-radius:11px;
+  background:rgba(17,17,22,.92);
+  box-shadow:inset 0 0 0 1px var(--line-strong),0 18px 36px -20px rgba(0,0,0,.75);
+  font:13.5px var(--mono);
+  text-align:left;
+  width:min(100%,524px);
+}
+.cmd>span{flex:1;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.cmd b{color:var(--blue-soft);font-weight:500;margin-right:8px}
+.cmd button{
+  height:36px;
+  padding:0 15px;
+  border:0;
+  border-radius:7px;
+  background:rgba(255,255,255,.09);
+  color:#fff;
+  font:500 13px var(--sans);
+  cursor:pointer;
+  transition:background .15s;
+}
+.cmd button:hover{background:rgba(255,255,255,.15)}
+.btn{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  height:46px;
+  padding:0 18px;
+  border-radius:11px;
+  text-decoration:none;
+  font-weight:500;
+  font-size:14px;
+  box-shadow:inset 0 0 0 1px var(--line);
+  background:rgba(255,255,255,.04);
+  color:var(--fg);
+  transition:background .15s,filter .15s;
+}
+.btn:hover{background:rgba(255,255,255,.08)}
+.btn.primary{
+  background:linear-gradient(180deg,var(--blue-hi),var(--blue-lo));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 12px 28px -10px rgba(47,107,255,.6);
+  color:#fff;
+}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn svg{width:15px;height:15px}
+
+/* Hero Browser Frame — immediately visible above the fold */
+.hero-stage{
+  margin:30px auto 0;
+  max-width:1040px;
+  border-radius:16px;
+  padding:1px;
+  background:linear-gradient(180deg,rgba(76,130,255,.55) 0%,rgba(255,255,255,.12) 30%,rgba(255,255,255,.04) 100%);
+  box-shadow:0 40px 100px -28px rgba(0,0,0,.9),0 0 80px -28px rgba(47,107,255,.38);
+}
+.hero-win{border-radius:15px;overflow:hidden;background:#111115}
+.hero-chrome{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:42px;
+  padding:8px 14px;
+  background:#141419;
+  border-bottom:1px solid var(--line);
+  flex-wrap:wrap;
+}
+.dots{display:inline-flex;gap:6px;margin-right:6px}
+.dots i{width:10px;height:10px;border-radius:50%;background:#2E2E36}
+.wtab{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  height:25px;
+  padding:0 10px;
+  border-radius:6px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--muted);
+  background:rgba(255,255,255,.04);
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+.wtab.active{background:var(--blue-bg);color:#CFE0FF;box-shadow:inset 0 0 0 1px var(--blue-line)}
+.wtab::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--subtle)}
+.wtab.active::before{background:var(--blue-hi)}
+.wmeta{margin-left:auto;font:11.5px var(--mono);color:var(--subtle)}
+.hero-media{background:#fff;aspect-ratio:1600/946;overflow:hidden}
+.hero-media video{display:block;width:100%;height:100%;object-fit:cover}
+
+/* Compact Works-With Strip */
+.agents{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:7px;
+  margin:36px auto 0;
+  max-width:940px;
+}
+.ag{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  height:34px;
+  padding:0 12px 0 5px;
+  border-radius:999px;
+  box-shadow:inset 0 0 0 1px var(--line);
+  background:rgba(255,255,255,.025);
+  font-size:13px;
+  color:var(--fg-soft);
+}
+.ag i{width:23px;height:23px;border-radius:7px;background:#fff;display:grid;place-items:center;color:#09090B}
+.ag i svg{width:14px;height:14px;display:block}
+.ag.plain{padding:0 12px}
+
+/* Section Headers — punchy, never wordy */
+.sec{
+  margin-top:96px;
+  padding-top:76px;
+  border-top:1px solid var(--line);
+  scroll-margin-top:72px;
+}
+.sec-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:24px;
+  margin-bottom:32px;
+  flex-wrap:wrap;
+}
+.sec-head.center{
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:10px;
+}
+h2{
+  font-size:clamp(28px,3.8vw,42px);
+  font-weight:600;
+  line-height:1.06;
+  letter-spacing:-.038em;
+  margin:0;
+  text-wrap:balance;
+}
+.sec-sub{
+  margin:0;
+  color:var(--muted);
+  font-size:16px;
+  max-width:460px;
+}
+.sec-head.center .sec-sub{max-width:560px}
+
+/* Act 1: Full-width Stageshow Parallel Isolation */
+.stage-shell{
+  border-radius:16px;
+  padding:1px;
+  background:linear-gradient(180deg,rgba(76,130,255,.42),rgba(255,255,255,.08) 40%,rgba(255,255,255,.04));
+  box-shadow:0 32px 72px -28px rgba(0,0,0,.85);
+}
+.stage-inner{
+  border-radius:15px;
+  overflow:hidden;
+  background:#0C0C10;
+}
+.stage-fallback{
+  aspect-ratio:1040/470;
+  display:grid;
+  place-items:center;
+  color:var(--subtle);
+  font:13px var(--mono);
+}
+.trio-pills{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:1px;
+  background:var(--line);
+  border-top:1px solid var(--line);
+}
+.trio-pill{
+  background:var(--bg-elev);
+  padding:18px 22px;
+}
+.trio-pill strong{display:block;font-size:14.5px;font-weight:600;margin-bottom:3px}
+.trio-pill span{font-size:13.5px;color:var(--muted)}
+
+/* Act 2: Visual Bento Grid (Stageshow animated cards + real video/popup) */
+.bento{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:18px;
+}
+.btile{
+  border-radius:16px;
+  background:var(--bg-elev);
+  box-shadow:0 0 0 1px var(--line);
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+  transition:box-shadow .2s ease,transform .25s ease;
+}
+.btile:hover{
+  box-shadow:0 0 0 1px var(--line-strong),0 24px 48px -24px rgba(0,0,0,.8);
+}
+.btile-vis{
+  border-bottom:1px solid var(--line);
+  background:#0C0C10;
+  position:relative;
+  overflow:hidden;
+  aspect-ratio:500/270;
+}
+.btile-vis.media-16x9{background:#fff}
+.btile-vis.media-16x9 video{display:block;width:100%;height:100%;object-fit:cover}
+.btile-fallback{
+  width:100%;
+  height:100%;
+  display:grid;
+  place-items:center;
+  padding:20px;
+  text-align:center;
+  color:var(--subtle);
+  font:12.5px var(--mono);
+}
+.vis-chip{
+  position:absolute;
+  top:12px;
+  right:12px;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  height:24px;
+  padding:0 10px;
+  border-radius:999px;
+  background:rgba(9,9,11,.84);
+  backdrop-filter:blur(8px);
+  border:1px solid var(--blue-line);
+  color:#D7E4FF;
+  font:500 11px/1 var(--mono);
+}
+.btile-copy{
+  padding:18px 22px 20px;
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+}
+.btile-copy h3{margin:0;font-size:16px;font-weight:600;letter-spacing:-.02em}
+.btile-copy p{margin:4px 0 0;color:var(--muted);font-size:14px;width:100%}
+
+/* Act 3: Aside-style Benchmark Bars + Crisp Checkmark Table */
+.cmp-layout{
+  display:grid;
+  grid-template-columns:1fr 1.35fr;
+  gap:18px;
+  align-items:stretch;
+}
+.bench-card{
+  border-radius:16px;
+  background:var(--bg-elev);
+  box-shadow:0 0 0 1px var(--line);
+  padding:24px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:18px;
+}
+.bench-title{font-size:13px;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.bars{display:flex;flex-direction:column;gap:14px}
+.bar-row{display:flex;flex-direction:column;gap:6px}
+.bar-meta{display:flex;justify-content:space-between;font-size:13.5px}
+.bar-meta b{font-family:var(--mono);font-weight:600}
+.bar-track{height:10px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden}
+.bar-fill{
+  height:100%;
+  border-radius:999px;
+  width:var(--w);
+  background:rgba(255,255,255,.22);
+  transition:width 1s cubic-bezier(.22,1,.36,1);
+}
+.bar-fill.ac{background:linear-gradient(90deg,var(--blue),var(--blue-hi));box-shadow:0 0 20px rgba(47,107,255,.55)}
+.js .bench-card:not([data-reveal="in"]) .bar-fill{width:0}
+@media (prefers-reduced-motion:reduce){.bar-fill,.js .bench-card:not([data-reveal="in"]) .bar-fill{width:var(--w);transition:none}}
+
+.matrix-card{
+  border-radius:16px;
+  background:var(--bg-elev);
+  box-shadow:0 0 0 1px var(--line);
+  overflow-x:auto;
+}
+table.cmp{width:100%;border-collapse:collapse;min-width:480px;font-size:13.5px}
+table.cmp th,table.cmp td{padding:12px 14px;text-align:center;border-bottom:1px solid var(--line)}
+table.cmp td:not(:first-child){white-space:nowrap}
+table.cmp tr:last-child td{border-bottom:0}
+table.cmp th:first-child,table.cmp td:first-child{text-align:left;padding-left:18px;color:var(--fg-soft);font-weight:500}
+table.cmp thead th{font-size:12px;color:var(--muted);background:rgba(255,255,255,.02)}
+table.cmp th.ac,table.cmp td.ac{background:rgba(47,107,255,.08);border-left:1px solid var(--blue-line);border-right:1px solid var(--blue-line)}
+table.cmp thead th.ac{color:#CFE0FF;background:rgba(47,107,255,.16)}
+.ck{color:#8EB0FF;font-weight:600;font-size:15px}
+.dash{color:var(--subtle)}
+
+.cmp-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.cmp-links a{
+  font-size:13px;
+  color:var(--muted);
+  text-decoration:none;
+  padding:6px 12px;
+  border-radius:8px;
+  background:var(--bg-elev);
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+.cmp-links a:hover{color:var(--fg);box-shadow:inset 0 0 0 1px var(--line-strong)}
+
+/* Act 4: Interactive Install Walkthrough (#iw preserved 100%) */
 .iw-host{max-width:1000px;margin:0 auto}
-.iw-os{display:flex;justify-content:center;gap:4px;width:max-content;margin:0 auto 18px;padding:4px;border-radius:12px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line)}
-.iw-os button{height:34px;padding:0 16px;border:0;border-radius:8px;background:none;color:var(--muted);font:500 14px Inter,system-ui;cursor:pointer;transition:background-color .15s,color .15s}
-.iw-os button:hover{color:var(--fg)}
-.iw-os button[aria-selected="true"]{background:rgba(255,255,255,.1);color:var(--fg)}
-.iw-host .iw-cmd{margin:0 auto 10px}
-.iw-where{text-align:center;margin-bottom:28px}
-.iw-host:not([data-os="mac"]) [data-for="mac"],.iw-host:not([data-os="win"]) [data-for="win"],.iw-host:not([data-os="linux"]) [data-for="linux"]{display:none}
+.iw-os{
+  display:flex;
+  justify-content:center;
+  gap:4px;
+  width:max-content;
+  margin:0 auto 16px;
+  padding:4px;
+  border-radius:11px;
+  background:rgba(255,255,255,.04);
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+.iw-os button{
+  height:32px;
+  padding:0 15px;
+  border:0;
+  border-radius:7px;
+  background:none;
+  color:var(--muted);
+  font:500 13.5px var(--sans);
+  cursor:pointer;
+}
+.iw-os button[aria-selected="true"]{background:rgba(255,255,255,.11);color:var(--fg)}
+.iw-host .iw-cmd{margin:0 auto 8px;width:min(100%,540px)}
+.iw-where{text-align:center;font-size:13px;color:var(--subtle);margin:0 0 22px}
+.iw-host:not([data-os="mac"]) [data-for="mac"],
+.iw-host:not([data-os="win"]) [data-for="win"],
+.iw-host:not([data-os="linux"]) [data-for="linux"]{display:none}
 .iw-host .ss-fit{margin:0 auto}
-.iw-slot{max-width:1000px;margin:0 auto;aspect-ratio:1000/560;border-radius:16px;background:radial-gradient(720px 420px at 22% -8%,rgba(47,107,255,.5),transparent 70%),#0b0c10;box-shadow:inset 0 0 0 1px var(--line)}
+.iw-slot{
+  max-width:1000px;
+  margin:0 auto;
+  aspect-ratio:1000/560;
+  border-radius:16px;
+  background:radial-gradient(720px 420px at 22% -8%,rgba(47,107,255,.42),transparent 70%),#0B0C10;
+  box-shadow:inset 0 0 0 1px var(--line);
+}
 .iw-host[data-live] .iw-slot{aspect-ratio:auto;background:none;box-shadow:none;border-radius:0}
-.iw-steps{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:28px 0 0;padding:0}
-.iw-steps li{position:relative;padding:16px 16px 18px;border-radius:14px;background:var(--bg2);box-shadow:0 0 0 1px var(--line);transition:box-shadow .2s,background-color .2s}
+.iw-steps{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:20px 0 0;padding:0}
+.iw-steps li{
+  padding:14px 15px;
+  border-radius:12px;
+  background:var(--bg-elev);
+  box-shadow:0 0 0 1px var(--line);
+  transition:box-shadow .2s,background-color .2s;
+}
 .iw-host[data-live] .iw-steps li{cursor:pointer}
-.iw-host[data-live] .iw-steps li:hover{background:#151518}
-.iw-steps li:focus-visible{outline:2px solid var(--blue2);outline-offset:2px}
-.iw-steps li::before{content:attr(data-n);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.08);color:var(--muted);font-weight:600;font-size:12px;margin-bottom:12px;transition:background-color .2s,color .2s}
-.iw-steps li[data-done]::before{background:rgba(47,107,255,.2);color:#BFD2FF}
-.iw-steps li[data-active]{box-shadow:0 0 0 1px rgba(47,107,255,.6),0 0 30px -10px rgba(47,107,255,.5)}
+.iw-steps li::before{
+  content:attr(data-n);
+  display:grid;
+  place-items:center;
+  width:22px;
+  height:22px;
+  border-radius:50%;
+  background:rgba(255,255,255,.08);
+  color:var(--muted);
+  font-weight:600;
+  font-size:11.5px;
+  margin-bottom:10px;
+}
+.iw-steps li[data-done]::before{background:rgba(47,107,255,.22);color:#CFE0FF}
+.iw-steps li[data-active]{box-shadow:0 0 0 1px rgba(76,130,255,.65),0 0 26px -10px rgba(47,107,255,.55)}
 .iw-steps li[data-active]::before{background:var(--blue);color:#fff}
-.iw-steps h3{margin:0 0 6px;font-size:14.5px;font-weight:600;letter-spacing:-.015em;line-height:1.3}
-.iw-steps p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
-.iw-steps b{color:#D4D4D8;font-weight:500}
-.iw-steps code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:12px;color:#D4D4D8;background:rgba(255,255,255,.06);padding:1px 5px;border-radius:5px}
-@media (max-width:1000px){.iw-steps{grid-template-columns:1fr 1fr}}
-@media (max-width:807px){.iw-slot{max-width:342px;aspect-ratio:342/480}.iw-host[data-live] .iw-steps li:not([data-active]){display:none}.iw-steps{grid-template-columns:1fr;margin-top:18px}.iw-os button{padding:0 12px}}
-@media (max-width:820px){.split,.chat,.steps,.grid{grid-template-columns:1fr}.hero{padding-top:44px}nav .links a:not(.star){display:none}.cmd{font-size:12px}}
-</style></head>
-<body><main>
-<nav><img src="/logo.svg" width="28" height="28" alt="">agentchrome
-  <div class="links"><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="#chat">Claude &amp; ChatGPT</a>
-  <a class="star" href="https://github.com/ShadowWalker2014/agentchrome" aria-label="Star on GitHub"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Star<b class="stars">★</b></a></div></nav>
+.iw-steps h3{margin:0 0 4px;font-size:14px;font-weight:600}
+.iw-steps p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.45}
 
+/* Act 5: Connectors & Compact CLI */
+.chat-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.chat-card{border-radius:16px;background:var(--bg-elev);box-shadow:0 0 0 1px var(--line);padding:22px 24px}
+.chat-card .logo{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.chat-card .logo i{width:30px;height:30px;border-radius:8px;background:#fff;display:grid;place-items:center;color:#09090B}
+.chat-card .logo i svg{width:17px;height:17px}
+.chat-card h3{margin:0;font-size:16px;font-weight:600}
+.chat-card ol{margin:0;padding-left:18px;color:var(--muted);font-size:14px}
+.chat-card li{margin:5px 0}
+.chat-card b{color:var(--fg-soft);font-weight:500}
+
+.cli-box{margin-top:16px;border-radius:16px;background:var(--bg-elev);box-shadow:0 0 0 1px var(--line);overflow:hidden}
+.cli-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px 16px;
+  background:rgba(255,255,255,.02);
+  border-bottom:1px solid var(--line);
+  font:12px var(--mono);
+  color:var(--muted);
+}
+.cli-copy{
+  border:0;
+  background:rgba(255,255,255,.07);
+  color:var(--fg-soft);
+  font:500 12px var(--sans);
+  padding:4px 10px;
+  border-radius:6px;
+  cursor:pointer;
+}
+.cli-box pre{margin:0;padding:16px 18px;overflow-x:auto;font:12.5px/1.7 var(--mono);color:var(--fg-soft)}
+.cli-box pre .c{color:var(--subtle)}
+
+/* Compact Closed FAQ Accordion (SEO + GEO without visual bloat) */
+.faq-list{
+  max-width:820px;
+  margin:0 auto;
+  border-radius:16px;
+  background:var(--bg-elev);
+  box-shadow:0 0 0 1px var(--line);
+  overflow:hidden;
+}
+.faq-list details{border-bottom:1px solid var(--line)}
+.faq-list details:last-child{border-bottom:0}
+.faq-list summary{
+  list-style:none;
+  cursor:pointer;
+  padding:17px 22px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  font-size:15px;
+  font-weight:500;
+}
+.faq-list summary::-webkit-details-marker{display:none}
+.faq-list summary:hover{background:rgba(255,255,255,.025)}
+.faq-list summary::after{content:"+";font:400 18px/1 var(--mono);color:var(--subtle)}
+.faq-list details[open] summary::after{content:"−";color:var(--blue-soft)}
+.faq-list .ans{padding:0 22px 18px;color:var(--muted);font-size:14px;line-height:1.6}
+
+/* Final CTA */
+.final{
+  text-align:center;
+  margin-top:92px;
+  padding:56px 24px;
+  border-radius:20px;
+  background:radial-gradient(620px 220px at 50% 0,rgba(47,107,255,.24),transparent 72%),var(--bg-elev);
+  box-shadow:0 0 0 1px var(--line);
+}
+.final h2{margin:0 auto 10px;max-width:620px}
+.final p{margin:0 auto 24px;color:var(--muted);max-width:480px}
+.final .hero-bar{margin-top:0}
+
+/* Footer + Resend/Sendblue Giant Subtle Watermark */
+footer{max-width:1120px;margin:72px auto 0;padding:40px 24px 56px;border-top:1px solid var(--line)}
+.foot-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:32px}
+.foot-brand p{margin:10px 0 0;color:var(--muted);font-size:13.5px;max-width:260px}
+.foot-col h4{margin:0 0 10px;font:500 11.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--fg-soft)}
+.foot-col ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.foot-col a{text-decoration:none;color:var(--muted);font-size:13.5px}
+.foot-col a:hover{color:var(--fg)}
+.foot-bottom{
+  margin-top:36px;
+  padding-top:18px;
+  border-top:1px solid var(--line);
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  color:var(--subtle);
+  font-size:12.5px;
+}
+.foot-bottom a{color:var(--muted);text-decoration:none}
+.watermark{
+  margin-top:24px;
+  font-size:clamp(54px,13.5vw,164px);
+  font-weight:600;
+  letter-spacing:-.055em;
+  line-height:.88;
+  text-align:center;
+  user-select:none;
+  pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.01));
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+
+@media (max-width:980px){
+  .cmp-layout{grid-template-columns:1fr}
+  .iw-steps{grid-template-columns:repeat(2,1fr)}
+  .foot-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:820px){
+  .nav-links,.nav-cws{display:none}
+  .hero{padding-top:30px}
+  .bento,.chat-grid,.trio-pills{grid-template-columns:1fr}
+  .sec{margin-top:68px;padding-top:52px}
+  .wmeta{display:none}
+  .cmd{font-size:12px}
+}
+@media (max-width:807px){
+  .iw-slot{max-width:342px;aspect-ratio:342/480}
+  .iw-host[data-live] .iw-steps li:not([data-active]){display:none}
+  .iw-steps{grid-template-columns:1fr;margin-top:16px}
+}
+@media (max-width:560px){
+  .foot-grid{grid-template-columns:1fr}
+}
+</style>
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<header class="topbar">
+  <nav aria-label="Primary">
+    <a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="Agent Chrome logo">agentchrome</a>
+    <div class="nav-links">
+      <a href="#parallel">Parallel</a>
+      <a href="#demos">Demos</a>
+      <a href="#compare">Compare</a>
+      <a href="#install">Install</a>
+      <a href="/docs">Docs</a>
+    </div>
+    <div class="nav-actions">
+      <a class="nav-cws" href="https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj" data-fast-goal="click_chrome_web_store" data-fast-goal-placement="nav">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
+        Chrome Web Store
+      </a>
+      <a class="star" href="https://github.com/kaijiabo/agentchrome" aria-label="Star Agent Chrome on GitHub" data-fast-goal="click_github" data-fast-goal-placement="nav">
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        Star<b class="stars">★</b>
+      </a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+<!-- HERO -->
 <section class="hero">
-<a class="badge" href="https://github.com/ShadowWalker2014/agentchrome"><i></i>Open source · MIT · Cloudflare or local</a>
-<h1>Let your coding agents use<br><em>the Chrome you already use.</em></h1>
-<p class="lead">A Chrome extension and MCP server that let Claude Code, Codex, Gemini, Grok and other agents work in your signed-in Chrome profiles. Each agent gets its own tab group, and you can see exactly what it's doing.</p>
-<div class="cmd"><span><b data-sigil>$</b><span data-cmd>curl -fsSL __SERVER__/install | sh</span></span><button type="button" data-copy>Copy</button></div>
-<p class="sub">Sets up every agent on your machine in one step. <a href="#install">See each step</a> or <a href="https://github.com/ShadowWalker2014/agentchrome/blob/main/AGENT_INSTALL.md">let your agent install it</a>.</p>
+  <a class="pill" href="https://github.com/kaijiabo/agentchrome">
+    <span class="ver">v0.1.5</span>
+    <span>MIT open source · Background windows</span>
+  </a>
+  <h1>Your real Chrome,<br><em>for AI agents.</em></h1>
+  <p class="lead">Parallel background windows. Zero focus stealing. Every signed-in profile.</p>
 
-<div class="demo"><div class="win">
-  <div class="bar"><i></i><i></i><i></i><span class="tab">Claude Code</span><span class="tab b">Codex</span></div>
-  <img src="/media/agent-view.gif" width="1600" height="946" alt="Claude Code searching Wikipedia: a blue border around the page, an animated cursor with the Claude Code logo, and a status pill with a Stop button">
-</div></div>
-<p class="caption">Recorded by the extension itself while Claude Code searched Wikipedia.</p>
+  <div class="hero-bar">
+    <div class="cmd">
+      <span><b data-sigil>$</b><span data-cmd>curl -fsSL __SERVER__/install | sh</span></span>
+      <button type="button" data-copy>Copy</button>
+    </div>
+    <a class="btn primary" href="https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj" data-fast-goal="click_chrome_web_store" data-fast-goal-placement="hero">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
+      Add to Chrome
+    </a>
+  </div>
+
+  <div class="hero-stage">
+    <div class="hero-win">
+      <div class="hero-chrome">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="wtab active">Claude Code</span>
+        <span class="wtab">Codex</span>
+        <span class="wtab">Your Window</span>
+        <span class="wmeta">Personal · 0 focus steals</span>
+      </div>
+      <div class="hero-media">
+        <video autoplay loop muted playsinline preload="metadata" poster="/media/hero.png" width="1600" height="946" aria-label="Claude Code controlling Chrome with its own cursor, blue tab border, and Stop pill">
+          <source src="/media/agent-view.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+  </div>
+
+  <div class="agents" aria-label="Supported AI agents">
+    __AGENT_CHIPS__
+    <span class="ag plain">Claude.ai</span>
+    <span class="ag plain">ChatGPT</span>
+    <span class="ag plain">any MCP</span>
+  </div>
 </section>
 
-<div class="agents"><div class="label">Works with</div>__AGENT_CHIPS__<span class="ag" style="padding-left:14px">any MCP client</span></div>
+<!-- ACT 1: LIVE STAGESHOW PARALLEL ISOLATION -->
+<section class="sec" id="parallel" data-fast-scroll="viewed_parallel">
+  <div class="sec-head" data-reveal>
+    <h2>Parallel agents.<br>Zero focus stealing.</h2>
+    <p class="sec-sub">Every session runs in its own background Chrome window. Same signed-in profile. Your active tab never moves.</p>
+  </div>
 
-<h2 id="how">You always know what the agent is doing</h2>
-<p class="h2sub">Agents work next to you, in their own tabs. You can see each move and stop them with one click.</p>
-<div class="split">
-  <div class="panel"><div class="media"><img src="/media/hero.png" alt="The agent typing into Wikipedia's search box, with its own cursor labelled Claude Code" loading="lazy"></div>
-    <div class="txt"><h3>Its own cursor, border and Stop button</h3><p>The agent's cursor glides to each target, turns into a hand over links and an I-beam over text, and shows the agent's logo. A blue border and a status pill mark the tab it's working in. Your own mouse never moves.</p></div></div>
-  <div class="panel"><div class="media"><img src="/media/clean-recording.gif" alt="A clean recording with a normal cursor and no indicators" loading="lazy"></div>
-    <div class="txt"><h3>Clean screen recordings</h3><p>Ask for a video and you get an MP4 that looks like a person using the page: a normal cursor, with no border, labels or pill. Good for bug reports, docs and demos.</p></div></div>
-  <div class="panel"><div class="media dark"><img src="/media/popup-dark.png" alt="The toolbar popup listing Claude Code and Codex sessions" loading="lazy"></div>
-    <div class="txt"><h3>A tab group for every agent</h3><p>Run Claude Code and Codex at the same time. Each gets its own named, colored tab group, and the toolbar popup lets you pause one or stop all.</p></div></div>
-  <div class="panel"><div class="media"><img src="/media/welcome.png" alt="The welcome page: three setup steps and a pairing code field" loading="lazy"></div>
-    <div class="txt"><h3>All your Chrome profiles</h3><p>Connect Work, Personal and client profiles with a one-time code each. Agents pick a profile by name and stay signed in wherever you are.</p></div></div>
-</div>
-
-<h2>Built for real websites</h2>
-<p class="h2sub">The same tools as Claude in Chrome, plus the cases that usually break browser agents.</p>
-<div class="grid">
-<div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7 17 2.5-7.5L21 11z"/></svg><h3>Full browser control</h3><p>Click, type, keyboard shortcuts, scroll, zoom, forms, page text, accessibility tree, JavaScript, console and network logs.</p></div>
-<div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg><h3>Drag and drop</h3><p>Native HTML5 drag and drop for boards and file drop areas, plus pointer drags for sliders and sortable lists.</p></div>
-<div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg><h3>File uploads</h3><p>Real files from your computer or generated content, without the native file picker. Picker pop-ups are caught and filled.</p></div>
-<div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 12h8"/></svg><h3>Dialogs never freeze it</h3><p>Alerts, confirms, prompts and "Leave site?" are reported and answered instead of hanging the agent.</p></div>
-<div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3"/></svg><h3>Screenshots and video</h3><p>Viewport, full-page and zoomed screenshots, MP4 clips and GIFs, returned as download links.</p></div>
-<div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><h3>Secure by default</h3><p>OAuth 2.1 or hashed account keys, single-use pairing codes, per-profile revocation, optional approval for each new site.</p></div>
-</div>
-
-<h2 id="install">Set up in a minute</h2>
-<p class="h2sub">One command sets up your agents. Then load the extension in Chrome and connect it.</p>
-<section class="iw-host" id="iw" data-os="mac" aria-label="Install Agent Chrome">
-<div class="iw-os" role="tablist" aria-label="Your computer">
-  <button type="button" role="tab" data-os="mac" aria-selected="true">macOS</button><button type="button" role="tab" data-os="win" aria-selected="false">Windows</button><button type="button" role="tab" data-os="linux" aria-selected="false">Linux</button>
-</div>
-<div class="cmd iw-cmd"><span><b data-sigil>$</b><span data-cmd>curl -fsSL __SERVER__/install | sh</span></span><button type="button" data-copy>Copy</button></div>
-<p class="sub iw-where"><span data-for="mac">Paste it into Terminal and press Return.</span><span data-for="win">Paste it into PowerShell and press Enter.</span><span data-for="linux">Paste it into a terminal and press Enter.</span></p>
-<div class="iw-frame"><div id="iw-stage" class="iw-slot" aria-hidden="true"></div></div>
-<ol class="iw-steps">
-<li data-step="0" data-n="1"><h3>Run the installer</h3><p><span data-for="mac">Open Terminal, paste the command and press Return.</span><span data-for="win">Open PowerShell, paste the command and press Enter.</span><span data-for="linux">Open a terminal, paste the command and press Enter.</span> It creates your account, sets up your agents and copies a pairing code.</p></li>
-<li data-step="1" data-n="2"><h3>Find the Agent Chrome folder</h3><p>The installer puts the extension in <b>Documents</b> &rsaquo; <b>Agent Chrome</b> and shows it in <span data-for="mac">Finder</span><span data-for="win">File Explorer</span><span data-for="linux">Files</span>. Keep the folder there: Chrome loads the extension from it.</p></li>
-<li data-step="2" data-n="3"><h3>Turn on Developer mode</h3><p>The installer opens <code>chrome://extensions</code>. Turn on <b>Developer mode</b> in the top right corner.</p></li>
-<li data-step="3" data-n="4"><h3>Drag the folder into Chrome</h3><p>Drag the <b>Agent Chrome</b> folder onto the Extensions page. Or click <b>Load unpacked</b> and choose Documents &rsaquo; Agent Chrome.</p></li>
-<li data-step="4" data-n="5"><h3>Pin it and connect</h3><p>Click the puzzle icon, pin <b>Agent Chrome</b>, open it and paste the pairing code. Then ask your agent to "use agentchrome".</p></li>
-</ol>
-</section>
-</div>
-
-<h2 id="chat">Also works in Claude and ChatGPT</h2>
-<p class="h2sub">It's a standard remote MCP server with OAuth, so chat apps can use it as a connector. No command line needed.</p>
-<div class="chat">
-<div class="panel"><div class="txt"><div class="logo"><i>__ICON_CLAUDE__</i><h3 style="margin:0">Claude</h3></div><ol><li>Open <b>Customize › Connectors › Add custom connector</b>.</li><li>Paste <code>__SERVER__/mcp</code> and press <b>Connect</b>.</li><li>Sign in or create an account, then say <i>"Connect my Chrome"</i>.</li></ol></div></div>
-<div class="panel"><div class="txt"><div class="logo"><i>__ICON_OPENAI__</i><h3 style="margin:0">ChatGPT</h3></div><ol><li>Turn on <b>Developer mode</b> in <b>Settings › Apps &amp; Connectors</b>.</li><li>Create a connector with <code>__SERVER__/mcp</code> and choose <b>OAuth</b>.</li><li>Sign in or create an account, then say <i>"Connect my Chrome"</i>.</li></ol></div></div>
-</div>
-
-<h2>Or add it by hand</h2>
-<p class="h2sub">An API key in a header, or OAuth with no secrets in config files.</p>
-<pre><span class="c"># API key</span>
-claude mcp add --scope user --transport http agentchrome __SERVER__/mcp \
-  --header "Authorization: Bearer $(agentchrome key)"
-
-<span class="c"># OAuth: the sign-in page asks for your account key once</span>
-claude mcp add --scope user --transport http agentchrome __SERVER__/mcp</pre>
-
-<section class="final">
-<h2>Open source, and free to self-host</h2>
-<p class="h2sub" style="margin-bottom:0">Run it on our server, deploy your own to Cloudflare with one script, or keep everything on your machine with local mode.</p>
-<div class="ctas">
-  <a class="btn primary" href="https://github.com/ShadowWalker2014/agentchrome"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 .25a.75.75 0 01.67.42l1.88 3.8 4.2.61a.75.75 0 01.41 1.28l-3.04 2.96.72 4.18a.75.75 0 01-1.09.79L8 12.31l-3.75 1.98a.75.75 0 01-1.09-.79l.72-4.18L.84 6.36a.75.75 0 01.41-1.28l4.2-.61L7.33.67A.75.75 0 018 .25z"/></svg>Star on GitHub <span class="stars-inline"></span></a>
-  <a class="btn" href="https://github.com/ShadowWalker2014/agentchrome#self-host-on-cloudflare">Self-host on Cloudflare</a>
-  <a class="btn" href="/agentchrome-extension.zip">Download the extension</a>
-</div>
+  <div class="stage-shell" data-reveal data-delay="1">
+    <div class="stage-inner">
+      <div id="stage-parallel"><div class="stage-fallback">Parallel background windows · 0 OS focus steals</div></div>
+      <div class="trio-pills">
+        <div class="trio-pill"><strong>0 focus steals</strong><span>Never pops Chrome in front of your editor.</span></div>
+        <div class="trio-pill"><strong>Same-profile parallel</strong><span>Claude Code &amp; Codex run side by side without tab collisions.</span></div>
+        <div class="trio-pill"><strong>Own viewport</strong><span>Resize to 390px or 1440px without touching your window.</span></div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<footer><span>MIT licensed · Operated by Circo, Inc.</span><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/use-cases">Use cases</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="https://github.com/ShadowWalker2014/agentchrome">GitHub</a><a href="https://github.com/ShadowWalker2014/agentchrome/blob/main/AGENT_INSTALL.md">Agent install guide</a><a href="https://github.com/ShadowWalker2014/agentchrome#security">Security</a><a href="https://github.com/ShadowWalker2014/agentchrome/issues">Issues</a></footer>
+<!-- ACT 2: LIVE STAGESHOW BENTO DEMOS -->
+<section class="sec" id="demos" data-fast-scroll="viewed_demos">
+  <div class="sec-head" data-reveal>
+    <h2>Built for real websites.</h2>
+    <p class="sec-sub">26 MCP tools that handle the interactions headless browsers and GUI drivers break on.</p>
+  </div>
+
+  <div class="bento">
+    <article class="btile" data-reveal data-delay="1">
+      <div class="btile-vis media-16x9">
+        <span class="vis-chip">16,000 px · Clean MP4</span>
+        <video autoplay loop muted playsinline preload="metadata" poster="/media/hero.png" width="1600" height="946" aria-label="Clean human-cursor screen recording with zero borders or overlay chrome">
+          <source src="/media/clean-recording.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="btile-copy">
+        <h3>Occluded screenshots &amp; scroll MP4s</h3>
+        <p>Stitched full-page PNGs up to 16,000 px, clean human-cursor MP4s, smooth scroll clips, and GIFs — even behind other apps.</p>
+      </div>
+    </article>
+
+    <article class="btile" data-reveal data-delay="2">
+      <div class="btile-vis" id="stage-drag"><div class="btile-fallback">Native HTML5 DataTransfer drag &amp; drop</div></div>
+      <div class="btile-copy">
+        <h3>Native HTML5 drag &amp; drop</h3>
+        <p>Real <code>DataTransfer</code> drags for Kanban boards and dropzones, plus pointer drags for sliders.</p>
+      </div>
+    </article>
+
+    <article class="btile" data-reveal data-delay="1">
+      <div class="btile-vis" id="stage-dialog"><div class="btile-fallback">handle_dialog({ accept: true })</div></div>
+      <div class="btile-copy">
+        <h3>Dialogs never hang</h3>
+        <p>Catches <code>alert</code>, <code>confirm</code>, <code>prompt</code>, and "Leave site?" via <code>handle_dialog</code>.</p>
+      </div>
+    </article>
+
+    <article class="btile" data-reveal data-delay="2">
+      <div class="btile-vis" id="stage-profiles"><div class="btile-fallback">select_browser + private: true incognito</div></div>
+      <div class="btile-copy">
+        <h3>Multi-profile &amp; incognito</h3>
+        <p>Route Personal, Work, or client profiles by name — or pass <code>private: true</code> for zero cookies.</p>
+      </div>
+    </article>
+
+    <article class="btile" data-reveal data-delay="1">
+      <div class="btile-vis" id="stage-upload"><div class="btile-fallback">file_upload — zero OS file picker</div></div>
+      <div class="btile-copy">
+        <h3>File uploads, no OS picker</h3>
+        <p>Attach local files or generated assets without blocking your desktop with native dialogs.</p>
+      </div>
+    </article>
+
+    <article class="btile" data-reveal data-delay="2">
+      <div class="btile-vis" id="stage-devtools"><div class="btile-fallback">Live DevTools console &amp; network bodies</div></div>
+      <div class="btile-copy">
+        <h3>Live DevTools console &amp; network</h3>
+        <p>Stream console logs, response bodies, accessibility refs, and page JS — resilient to 1Password frames.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ACT 3: VISUAL COMPARISON (Aside-style bar chart + crisp checkmark table) -->
+<section class="sec" id="compare" data-fast-scroll="viewed_compare">
+  <div class="sec-head" data-reveal>
+    <h2>Real Chrome wins.</h2>
+    <p class="sec-sub">Signed-in sessions, parallel isolation, and DevTools fidelity in one open-source tool.</p>
+  </div>
+
+  <div class="cmp-layout">
+    <div class="bench-card" data-reveal data-delay="1">
+      <div class="bench-title">Core agent-browser checks passed</div>
+      <div class="bars">
+        <div class="bar-row">
+          <div class="bar-meta"><span>Agent Chrome</span><b>6 / 6</b></div>
+          <div class="bar-track"><div class="bar-fill ac" style="--w:100%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta"><span>Playwright MCP</span><b>2 / 6</b></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:34%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta"><span>Chrome DevTools MCP</span><b>1 / 6</b></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:18%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta"><span>OS / GUI Drivers</span><b>0 / 6</b></div>
+          <div class="bar-track"><div class="bar-fill" style="--w:4%"></div></div>
+        </div>
+      </div>
+      <div style="font-size:12.5px;color:var(--subtle)">MIT open source · Hosted, self-hosted Cloudflare, or 100% local.</div>
+    </div>
+
+    <div class="matrix-card" data-reveal data-delay="2">
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th scope="col">Capability</th>
+            <th scope="col" class="ac">Agent Chrome</th>
+            <th scope="col">Playwright</th>
+            <th scope="col">DevTools</th>
+            <th scope="col">GUI Driver</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Real signed-in Chrome profiles</td><td class="ac"><span class="ck">✓</span></td><td><span class="dash">—</span></td><td>1 port</td><td>1 window</td></tr>
+          <tr><td>Parallel agents on same profile</td><td class="ac"><span class="ck">✓</span></td><td>Headless</td><td><span class="dash">—</span></td><td><span class="dash">—</span></td></tr>
+          <tr><td>Zero OS focus &amp; tab stealing</td><td class="ac"><span class="ck">✓</span></td><td><span class="ck">✓</span></td><td><span class="dash">—</span></td><td><span class="dash">—</span></td></tr>
+          <tr><td>Occluded 16k px shot &amp; scroll MP4</td><td class="ac"><span class="ck">✓</span></td><td>Shot only</td><td>Shot only</td><td><span class="dash">—</span></td></tr>
+          <tr><td>DOM, console, network &amp; HTML5 DnD</td><td class="ac"><span class="ck">✓</span></td><td><span class="ck">✓</span></td><td><span class="ck">✓</span></td><td><span class="dash">—</span></td></tr>
+          <tr><td>Remote OAuth 2.1 (Claude &amp; ChatGPT)</td><td class="ac"><span class="ck">✓</span></td><td><span class="dash">—</span></td><td><span class="dash">—</span></td><td><span class="dash">—</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="cmp-links" data-reveal>
+    <a href="/compare/playwright-mcp">vs Playwright MCP &rarr;</a>
+    <a href="/compare/chrome-devtools-mcp">vs Chrome DevTools MCP &rarr;</a>
+    <a href="/compare/claude-in-chrome">vs Claude in Chrome &rarr;</a>
+    <a href="/docs/tools">All 26 MCP tools &rarr;</a>
+  </div>
+</section>
+
+<!-- ACT 4: INTERACTIVE STAGESHOW INSTALL WALKTHROUGH -->
+<section class="sec" id="install" data-fast-scroll="viewed_install">
+  <div class="sec-head center" data-reveal>
+    <h2>Set up in 60 seconds.</h2>
+    <p class="sec-sub">One command configures every agent on your machine. Add the extension from Chrome Web Store or load unpacked.</p>
+  </div>
+
+  <section class="iw-host" id="iw" data-os="mac" aria-label="Install Agent Chrome" data-reveal>
+    <div class="iw-os" role="tablist" aria-label="Your computer">
+      <button type="button" role="tab" data-os="mac" aria-selected="true">macOS</button>
+      <button type="button" role="tab" data-os="win" aria-selected="false">Windows</button>
+      <button type="button" role="tab" data-os="linux" aria-selected="false">Linux</button>
+    </div>
+    <div class="cmd iw-cmd">
+      <span><b data-sigil>$</b><span data-cmd>curl -fsSL __SERVER__/install | sh</span></span>
+      <button type="button" data-copy>Copy</button>
+    </div>
+    <p class="iw-where">
+      <span data-for="mac">Paste in Terminal and press Return.</span>
+      <span data-for="win">Paste in PowerShell and press Enter.</span>
+      <span data-for="linux">Paste in a terminal and press Enter.</span>
+    </p>
+    <div class="iw-frame"><div id="iw-stage" class="iw-slot"></div></div>
+    <ol class="iw-steps">
+      <li data-step="0" data-n="1"><h3>Run installer</h3><p>Configures all agents and copies a one-time pairing code.</p></li>
+      <li data-step="1" data-n="2"><h3>Add extension</h3><p>Install via Chrome Web Store or the <b>Agent Chrome</b> folder.</p></li>
+      <li data-step="2" data-n="3"><h3>Developer mode</h3><p>Toggle <b>Developer mode</b> if loading unpacked.</p></li>
+      <li data-step="3" data-n="4"><h3>Load folder</h3><p>Drop the folder onto <code>chrome://extensions</code>.</p></li>
+      <li data-step="4" data-n="5"><h3>Pin &amp; pair</h3><p>Pin Agent Chrome, paste the code, and prompt your agent.</p></li>
+    </ol>
+  </section>
+</section>
+
+<!-- ACT 5: CLAUDE, CHATGPT & MANUAL CLI -->
+<section class="sec" id="chat">
+  <div class="sec-head" data-reveal>
+    <h2>Claude.ai, ChatGPT &amp; CLI.</h2>
+    <p class="sec-sub">Standard Streamable HTTP MCP with OAuth 2.1 — or run 100% local.</p>
+  </div>
+
+  <div class="chat-grid" data-reveal>
+    <div class="chat-card">
+      <div class="logo"><i>__ICON_CLAUDE__</i><h3>Claude</h3></div>
+      <ol>
+        <li>Open <b>Customize &rsaquo; Connectors &rsaquo; Add custom connector</b>.</li>
+        <li>Paste <code>__SERVER__/mcp</code> and click <b>Connect</b>.</li>
+        <li>Sign in and say <i>"Connect my Chrome"</i>.</li>
+      </ol>
+    </div>
+    <div class="chat-card">
+      <div class="logo"><i>__ICON_OPENAI__</i><h3>ChatGPT</h3></div>
+      <ol>
+        <li>Enable <b>Developer mode</b> in <b>Settings &rsaquo; Apps &amp; Connectors</b>.</li>
+        <li>Add <code>__SERVER__/mcp</code> with <b>OAuth</b>.</li>
+        <li>Sign in and say <i>"Connect my Chrome"</i>.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="cli-box" data-reveal>
+    <div class="cli-head">
+      <span>CLI &amp; Local Mode</span>
+      <button type="button" class="cli-copy" data-copy-target="manual-cli">Copy</button>
+    </div>
+    <pre id="manual-cli"><span class="c"># Claude Code (OAuth 2.1 — zero secrets in config)</span>
+claude mcp add --scope user --transport http agentchrome __SERVER__/mcp
+
+<span class="c"># 100% local mode (set up once, then run strictly on localhost)</span>
+agentchrome setup --local &amp;&amp; agentchrome serve</pre>
+  </div>
+</section>
+
+<!-- COMPACT FAQ (closed by default, rich SSR/JSON-LD SEO) -->
+<section class="sec" id="faq">
+  <div class="sec-head center" data-reveal>
+    <h2>Frequently asked questions.</h2>
+  </div>
+  <div class="faq-list" data-reveal>
+    <details>
+      <summary>How does Agent Chrome avoid stealing OS focus or switching my active Chrome tab?</summary>
+      <div class="ans">Every agent session runs inside its own dedicated background Chrome window with an isolated tab group. DOM input, screenshots, and recordings dispatch directly to that background window without raising Chrome or switching tabs in your foreground window.</div>
+    </details>
+    <details>
+      <summary>Can multiple AI agents run in parallel on the same Chrome profile?</summary>
+      <div class="ans">Yes. Each agent session gets its own isolated background window and named tab group inside the same signed-in Chrome profile, so Claude Code, Codex, Gemini CLI, and Cursor can run screenshots, resizes, form fills, and video clips simultaneously without colliding.</div>
+    </details>
+    <details>
+      <summary>How is Agent Chrome different from Playwright MCP, Chrome DevTools MCP, and OS GUI drivers?</summary>
+      <div class="ans">Playwright MCP opens a logged-out headless browser that triggers bot checks. Chrome DevTools MCP requires a debug port and shares one active context. OS GUI drivers cannot read DOM, network bodies, or console logs and fight over desktop focus. Agent Chrome runs inside your real signed-in Chrome with parallel background windows, full DevTools access, native HTML5 drag-and-drop, file uploads, and OAuth 2.1 remote MCP.</div>
+    </details>
+    <details>
+      <summary>Can I switch Chrome profiles and use private (incognito) browsing?</summary>
+      <div class="ans">Yes. Pair Personal, Work, or client profiles once and route by name via <code>list_browsers</code> and <code>select_browser</code>. Pass <code>private: true</code> on <code>tabs_context</code> to launch an isolated incognito window with zero cookies.</div>
+    </details>
+    <details>
+      <summary>Do full-page screenshots and smooth scrolling MP4 recordings work while Chrome is in the background?</summary>
+      <div class="ans">Yes. Agent Chrome captures occluded full-page stitched screenshots up to 16,000 CSS pixels (including lazy-loaded images and inner scroll panels), clean human-cursor MP4 clips, one-call smooth scrolling MP4 videos, and animated GIFs without bringing Chrome to the front.</div>
+    </details>
+    <details>
+      <summary>How does Agent Chrome handle drag-and-drop, file uploads, and "Leave site?" dialogs?</summary>
+      <div class="ans">Agent Chrome dispatches native HTML5 <code>DataTransfer</code> drag-and-drop events, attaches files directly to inputs without opening the OS file picker, and intercepts JavaScript <code>alert</code>, <code>confirm</code>, <code>prompt</code>, and <code>beforeunload</code> dialogs via <code>handle_dialog</code> so agents never hang.</div>
+    </details>
+    <details>
+      <summary>Is Agent Chrome secure and open source? Can I self-host or run it locally?</summary>
+      <div class="ans">Agent Chrome is MIT open source and free to use. It supports OAuth 2.1, SHA-256 hashed keys, single-use pairing codes, per-site approval, one-click Stop/Pause in the toolbar popup, one-script Cloudflare self-hosting, and 100% local mode via <code>agentchrome setup --local</code> and <code>agentchrome serve</code>.</div>
+    </details>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section class="final" data-reveal>
+  <h2>Open source. Free to self-host.</h2>
+  <p>Run on our hosted relay, deploy to Cloudflare in one script, or stay 100% local.</p>
+  <div class="hero-bar">
+    <a class="btn primary" href="https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj" data-fast-goal="click_chrome_web_store" data-fast-goal-placement="final">Add to Chrome</a>
+    <a class="btn" href="https://github.com/kaijiabo/agentchrome" data-fast-goal="click_github" data-fast-goal-placement="final">
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 .25a.75.75 0 01.67.42l1.88 3.8 4.2.61a.75.75 0 01.41 1.28l-3.04 2.96.72 4.18a.75.75 0 01-1.09.79L8 12.31l-3.75 1.98a.75.75 0 01-1.09-.79l.72-4.18L.84 6.36a.75.75 0 01.41-1.28l4.2-.61L7.33.67A.75.75 0 018 .25z"/></svg>
+      Star on GitHub <span class="stars-inline"></span>
+    </a>
+    <a class="btn" href="/docs/self-host" data-fast-goal="click_self_host">Self-host</a>
+  </div>
+</section>
+
 </main>
+
+<!-- FOOTER -->
+<footer>
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/logo.svg" width="26" height="26" alt="Agent Chrome logo">agentchrome</a>
+      <p>Parallel AI browser control in your real signed-in Chrome profiles.</p>
+    </div>
+    <div class="foot-col">
+      <h4>Docs</h4>
+      <ul>
+        <li><a href="/docs">Overview</a></li>
+        <li><a href="/docs/install">Installation</a></li>
+        <li><a href="/docs/tools">MCP Tools</a></li>
+        <li><a href="/docs/multiple-chrome-profiles">Multi-Profile</a></li>
+        <li><a href="/docs/recording">Recording</a></li>
+        <li><a href="/docs/local-mode">Local Mode</a></li>
+        <li><a href="/docs/self-host">Self-Host</a></li>
+      </ul>
+    </div>
+    <div class="foot-col">
+      <h4>Compare &amp; Guides</h4>
+      <ul>
+        <li><a href="/compare/playwright-mcp">vs Playwright MCP</a></li>
+        <li><a href="/compare/chrome-devtools-mcp">vs DevTools MCP</a></li>
+        <li><a href="/compare/claude-in-chrome">vs Claude in Chrome</a></li>
+        <li><a href="/claude-code-chrome">Claude Code</a></li>
+        <li><a href="/codex-chrome">Codex</a></li>
+        <li><a href="/cursor-chrome">Cursor</a></li>
+        <li><a href="/use-cases">Use Cases</a></li>
+      </ul>
+    </div>
+    <div class="foot-col">
+      <h4>Project</h4>
+      <ul>
+        <li><a href="https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj">Chrome Web Store</a></li>
+        <li><a href="https://github.com/kaijiabo/agentchrome">GitHub</a></li>
+        <li><a href="https://github.com/kaijiabo/agentchrome/blob/main/AGENT_INSTALL.md">Agent Install Guide</a></li>
+        <li><a href="/llms.txt">llms.txt</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+        <li><a href="/terms">Terms</a></li>
+        <li><a href="/support">Support</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot-bottom">
+    <span>MIT · v0.1.5 · Operated by Circo, Inc.</span>
+    <span><a href="/llms-full.txt">llms-full.txt</a> · <a href="/sitemap.xml">sitemap.xml</a></span>
+  </div>
+  <div class="watermark" aria-hidden="true">agentchrome</div>
+</footer>
+
+<script type="module" src="/showcase.js"></script>
 <script>
 (() => {
   const S = "__SERVER__", CMD = { mac: "curl -fsSL " + S + "/install | sh", linux: "curl -fsSL " + S + "/install | sh", win: "irm " + S + "/install.ps1 | iex" };
@@ -225,8 +1288,54 @@ claude mcp add --scope user --transport http agentchrome __SERVER__/mcp</pre>
   show(os, false);
   document.querySelectorAll(".iw-os [data-os]").forEach((b) => b.addEventListener("click", () => b.dataset.os !== os && show(b.dataset.os, true)));
   document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+    window.datafast?.("copy_install_cmd", { os });
     navigator.clipboard.writeText(CMD[os]).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1800); }, () => {});
   }));
+  document.querySelectorAll("[data-copy-target]").forEach((b) => b.addEventListener("click", () => {
+    const el = document.getElementById(b.getAttribute("data-copy-target") || "");
+    if (!el) return;
+    window.datafast?.("copy_manual_cli");
+    navigator.clipboard.writeText(el.textContent || "").then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1800); }, () => {});
+  }));
+
+  // Respect reduced motion on autoplay videos
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.querySelectorAll("video[autoplay]").forEach((v) => { v.removeAttribute("autoplay"); v.pause(); });
+  }
+
+  // Scroll-triggered reveals for sections, bento tiles, and benchmark bars
+  const reveals = [...document.querySelectorAll("[data-reveal]")];
+  const markVisible = () => {
+    const vh = window.innerHeight || 900;
+    const atBottom = window.scrollY + vh >= document.documentElement.scrollHeight - 40;
+    let remaining = 0;
+    for (const el of reveals) {
+      if (el.getAttribute("data-reveal") === "in") continue;
+      const r = el.getBoundingClientRect();
+      if (atBottom || r.top < vh + 60) el.setAttribute("data-reveal", "in");
+      else remaining++;
+    }
+    if (remaining === 0) window.removeEventListener("scroll", markVisible);
+  };
+  if ("IntersectionObserver" in window) {
+    const ro = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        e.target.setAttribute("data-reveal", "in");
+        ro.unobserve(e.target);
+      }
+      if (reveals.every((el) => el.getAttribute("data-reveal") === "in")) {
+        window.removeEventListener("scroll", markVisible);
+      }
+    }, { rootMargin: "0px 0px 80px 0px", threshold: 0.01 });
+    reveals.forEach((el) => ro.observe(el));
+    window.addEventListener("scroll", markVisible, { passive: true });
+    markVisible();
+  } else {
+    reveals.forEach((el) => el.setAttribute("data-reveal", "in"));
+  }
+
+  // Lazy-load the interactive install walkthrough when scrolled near
   if (!host || !("IntersectionObserver" in window)) return;
   const io = new IntersectionObserver((entries) => {
     if (!entries.some((e) => e.isIntersecting)) return;
@@ -244,11 +1353,12 @@ claude mcp add --scope user --transport http agentchrome __SERVER__/mcp</pre>
 })();
 </script>
 <script>
-fetch("https://api.github.com/repos/ShadowWalker2014/agentchrome").then(r => r.ok ? r.json() : null).then(d => {
+fetch("https://api.github.com/repos/kaijiabo/agentchrome").then(r => r.ok ? r.json() : null).then(d => {
   if (!d) return;
   const n = d.stargazers_count, t = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
   document.querySelectorAll(".stars").forEach(e => e.textContent = t);
   document.querySelectorAll(".stars-inline").forEach(e => e.textContent = "· " + t);
 }).catch(() => {});
 </script>
-</body></html>
+</body>
+</html>
