@@ -168,24 +168,32 @@ async function stageExtension(server: string, dest: string) {
   const keepPathId = loadedWithoutKey(dest);
   const here = dirname(fileURLToPath(import.meta.url));
   const bundled = [join(here, "extension"), join(here, "../../extension/dist")].find((p) => existsSync(join(p, "manifest.json")));
-  rmSync(dest, { recursive: true, force: true });
-  mkdirSync(dest, { recursive: true });
-  if (bundled) {
-    cpSync(bundled, dest, { recursive: true });
-  } else {
-    const res = await fetch(`${server}/agentchrome-extension.zip`);
-    if (!res.ok) throw new Error(`Could not download the extension from ${server} (HTTP ${res.status})`);
-    mkdirSync(HOME_DIR, { recursive: true });
-    const zip = join(HOME_DIR, "extension.zip");
-    writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-    try {
-      unzip(zip, dest);
-    } finally {
-      rmSync(zip, { force: true });
+  // Build the new copy next to the old one and swap at the end, so a failed download leaves the loaded folder as it was.
+  const staging = `${dest}.staging-${process.pid}`;
+  rmSync(staging, { recursive: true, force: true });
+  mkdirSync(staging, { recursive: true });
+  try {
+    if (bundled) {
+      cpSync(bundled, staging, { recursive: true });
+    } else {
+      const res = await fetch(`${server}/agentchrome-extension.zip`);
+      if (!res.ok) throw new Error(`Could not download the extension from ${server} (HTTP ${res.status})`);
+      mkdirSync(HOME_DIR, { recursive: true });
+      const zip = join(HOME_DIR, "extension.zip");
+      writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+      try {
+        unzip(zip, staging);
+      } finally {
+        rmSync(zip, { force: true });
+      }
     }
+    if (keepPathId) dropKey(staging);
+    writeFileSync(join(staging, "README.txt"), README_TXT);
+    rmSync(dest, { recursive: true, force: true });
+    renameSync(staging, dest);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
   }
-  if (keepPathId) dropKey(dest);
-  writeFileSync(join(dest, "README.txt"), README_TXT);
 }
 
 async function ensureExtension(server: string): Promise<string> {
@@ -206,12 +214,8 @@ async function ensureExtension(server: string): Promise<string> {
   if (!dest) throw lastError ?? new Error(`Could not find a free folder for the extension. Set ACM_EXTENSION_DIR to choose one.`);
   // Older versions unpacked to a hidden folder. Keep it current so a copy already loaded from there keeps working.
   if (existsSync(join(LEGACY_EXT_DIR, "manifest.json")) && LEGACY_EXT_DIR !== dest) {
-    try {
-      const keepPathId = loadedWithoutKey(LEGACY_EXT_DIR);
-      rmSync(LEGACY_EXT_DIR, { recursive: true, force: true });
-      cpSync(dest, LEGACY_EXT_DIR, { recursive: true });
-      if (keepPathId) dropKey(LEGACY_EXT_DIR);
-    } catch {}
+    // Staged on its own, so it keeps its own extension ID whatever the new folder got.
+    await stageExtension(server, LEGACY_EXT_DIR).catch(() => {});
   }
   return dest;
 }

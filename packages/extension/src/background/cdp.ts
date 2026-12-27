@@ -155,30 +155,38 @@ chrome.debugger.onEvent.addListener((source, method, params: any) => {
 // a second bar whose text matches one already showing (ConfirmInfoBarDelegate::EqualsDelegate compares the message).
 // So while another install of Agent Chrome with a different extension ID is debugging (the Web Store copy in one
 // profile, an unpacked copy in another), Chrome closes our brand-new bar at once and detaches us with reason
-// "canceled_by_user", though nobody pressed Cancel. A cancel that lands this soon after we opened a new bar is that
-// conflict, not the user: retry for a few seconds (the other bar closes 5 s after its last tab detaches), never pause.
-const CONFLICT_WINDOW_MS = 1500;
+// "canceled_by_user", though nobody pressed Cancel. Chrome posts that teardown before it answers the attach, so it
+// lands before the reply to our next command. A cancel that arrives while an attach that opened a new bar is still
+// unconfirmed is that conflict, not the user: retry for a few seconds (the other bar closes 5 s after its last tab
+// detaches), never pause.
 const CONFLICT_RETRY_MS = [500, 1000, 2000, 3000];
-let newBarAt = 0;
-const barConflicts = new Set<number>();
 export const BAR_CONFLICT_MESSAGE =
   'Chrome refused the debugger because another copy of Agent Chrome is debugging this browser right now. Chrome shows only one "Agent Chrome started debugging this browser" bar, so copies with different extension IDs (for example the Chrome Web Store version in one profile and an unpacked copy in another) cannot work at the same time. Retry when the other agent is done, or ask the user to install the same copy in every Chrome profile: https://agentchrome.dev/docs/troubleshooting';
+/** Attaches in progress: whether they opened a new bar, and the detach reason Chrome sent before they were confirmed. */
+const probing = new Map<number, { newBar: boolean; reason?: string }>();
+let retryEpoch = 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Stop waiting attach retries: the user pressed Stop or Cancel. */
+export function stopAttachRetries() {
+  retryEpoch++;
+}
 
 chrome.debugger.onDetach.addListener((source, reason) => {
   if (source.tabId === undefined) return;
   attached.delete(source.tabId);
-  if (reason !== "canceled_by_user") return;
-  if (Date.now() - newBarAt < CONFLICT_WINDOW_MS) {
-    barConflicts.add(source.tabId);
-    return;
+  const probe = probing.get(source.tabId);
+  if (probe) {
+    // The attach in progress settles it; only an unconfirmed new bar can be the conflict.
+    probe.reason ??= reason;
+    if (reason !== "canceled_by_user" || probe.newBar) return;
   }
+  if (reason !== "canceled_by_user") return;
   userDetached.add(source.tabId);
   for (const cb of cancelListeners) cb(source.tabId);
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   attached.delete(tabId);
-  barConflicts.delete(tabId);
   tabs.delete(tabId);
 });
 
@@ -199,40 +207,52 @@ export function onCdpEvent(l: Listener) {
   return () => listeners.delete(l);
 }
 
-/** Attach to the tab. With no tab attached, Chrome opens a new debugging bar, which a conflicting copy can close at once. */
-async function debuggerAttach(tabId: number) {
-  if (attached.size === 0) newBarAt = Date.now();
-  barConflicts.delete(tabId);
-  await chrome.debugger.attach({ tabId }, "1.3");
-}
-
 /**
- * Chrome posts the bar's teardown before it answers the attach, so it runs before our next command: a command that
- * succeeds proves the bar stayed. The detach event can trail the failed command's reply by a moment.
+ * Confirm a fresh attach. A command that succeeds proves the bar stayed, because Chrome runs a conflicting bar's
+ * teardown before our next command. The detach event can trail the failed command's reply by a moment.
  */
-async function barStayed(tabId: number): Promise<boolean> {
+async function settle(tabId: number, probe: { newBar: boolean; reason?: string }): Promise<"ok" | "conflict" | "detached"> {
   const ok = await chrome.debugger.sendCommand({ tabId }, "Runtime.enable").then(
     () => true,
     () => false,
   );
-  if (ok) return true;
-  for (let i = 0; i < 10 && attached.has(tabId) && !barConflicts.has(tabId); i++) await sleep(30);
-  return !barConflicts.has(tabId);
+  if (!ok) for (let i = 0; i < 10 && !probe.reason; i++) await sleep(30);
+  if (!probe.reason) return "ok";
+  return !ok && probe.newBar && probe.reason === "canceled_by_user" ? "conflict" : "detached";
 }
 
 export async function attach(tabId: number): Promise<void> {
-  if (attached.has(tabId)) return;
   const inflight = attaching.get(tabId);
   if (inflight) return inflight;
+  if (attached.has(tabId)) return;
+  const epoch = retryEpoch;
   const p = (async () => {
     for (let retry = 0; ; retry++) {
-      await attachOnce(tabId);
-      if (await barStayed(tabId)) break;
-      attached.delete(tabId);
+      // With no tab attached, Chrome opens a new bar, which another copy's bar can close at once.
+      const probe: { newBar: boolean; reason?: string } = { newBar: attached.size === 0 };
+      probing.set(tabId, probe);
+      let outcome: "ok" | "conflict" | "detached";
+      try {
+        await attachOnce(tabId);
+        outcome = await settle(tabId, probe);
+      } finally {
+        probing.delete(tabId);
+      }
+      if (outcome === "ok") break;
+      if (outcome === "detached") {
+        if (probe.reason === "canceled_by_user") {
+          // The bar was confirmed, then the user pressed Cancel at once: onDetach left it to us.
+          if (probe.newBar) for (const cb of cancelListeners) cb(tabId);
+          throw new Error("Cancelled");
+        }
+        throw new Error(`The debugger detached from tab ${tabId} (${probe.reason}). Try again.`);
+      }
       if (retry >= CONFLICT_RETRY_MS.length) throw new Error(BAR_CONFLICT_MESSAGE);
       await sleep(CONFLICT_RETRY_MS[retry]!);
+      if (epoch !== retryEpoch) throw new Error("Cancelled");
     }
-    if (!attached.has(tabId)) throw new Error(`The debugger detached from tab ${tabId}. Try again.`);
+    attached.add(tabId);
+    userDetached.delete(tabId);
     await Promise.all([
       chrome.debugger.sendCommand({ tabId }, "Log.enable"),
       chrome.debugger.sendCommand({ tabId }, "Network.enable", { maxTotalBufferSize: 10_000_000 }),
@@ -256,7 +276,7 @@ export async function attach(tabId: number): Promise<void> {
 async function attachOnce(tabId: number): Promise<void> {
   try {
     try {
-      await debuggerAttach(tabId);
+      await chrome.debugger.attach({ tabId }, "1.3");
     } catch (first) {
       // Another extension's frame (password managers, etc.) blocks attaching; it usually goes away
       // when the focused field loses focus. Blur and try once more.
@@ -264,7 +284,7 @@ async function attachOnce(tabId: number): Promise<void> {
       await chrome.scripting.executeScript({ target: { tabId }, func: () => (document.activeElement as HTMLElement | null)?.blur?.() }).catch(() => {});
       await sleep(250);
       try {
-        await debuggerAttach(tabId);
+        await chrome.debugger.attach({ tabId }, "1.3");
       } catch (second) {
         if (!/chrome-extension/i.test(String((second as Error).message))) throw second;
         // Still blocked: remove other extensions' injected frames (1Password, Bitwarden, Grammarly menus...).
@@ -283,7 +303,7 @@ async function attachOnce(tabId: number): Promise<void> {
           })
           .catch(() => {});
         await sleep(150);
-        await debuggerAttach(tabId);
+        await chrome.debugger.attach({ tabId }, "1.3");
       }
     }
   } catch (e) {
@@ -292,8 +312,6 @@ async function attachOnce(tabId: number): Promise<void> {
       throw new Error(`Cannot control this tab (${msg}). Chrome blocks extensions on chrome:// pages, the Chrome Web Store and other extensions.`);
     }
   }
-  attached.add(tabId);
-  userDetached.delete(tabId);
 }
 
 export async function send<T = any>(tabId: number, method: string, params?: Record<string, unknown>): Promise<T> {
