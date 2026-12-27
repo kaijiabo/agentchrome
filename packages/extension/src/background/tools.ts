@@ -959,7 +959,11 @@ export async function runTool(name: string, args: Args, info: SessionInfo, signa
       const result = await Promise.race([
         h(args, { session, info, signal }),
         new Promise<never>((_, rej) => {
-          onAbort = () => rej(new Error("Cancelled"));
+          onAbort = () => {
+            // A cancelled call must not attach and act later: end this tab's attach retries unless another call uses it.
+            if (tabId !== undefined && (passThroughState.get(tabId)?.depth ?? 0) <= 1) cdp.stopAttachRetries([tabId]);
+            rej(new Error("Cancelled"));
+          };
           signal.addEventListener("abort", onAbort, { once: true });
         }),
       ]);
@@ -1006,9 +1010,9 @@ export async function releaseIdleDebuggers(now = Date.now()): Promise<{ released
     Boolean(cdp.chooserOf(tabId));
   for (const tabId of cdp.attachedTabs()) {
     if (busy(tabId)) continue;
-    // Only agent tabs: a tab of the user's that an agent was pointed at stays as it was.
+    // A user's own tab that an agent used has no owner; the last-use check above covers it.
     const owners = await sessionsForTab(tabId);
-    if (!owners.length || owners.some((s) => now - s.lastActive < RELEASE_DEBUGGER_AFTER_MS)) continue;
+    if (owners.some((s) => now - s.lastActive < RELEASE_DEBUGGER_AFTER_MS)) continue;
     if (busy(tabId) || !cdp.isAttached(tabId)) continue;
     await cdp.detach(tabId);
     out.released++;

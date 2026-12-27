@@ -268,7 +268,10 @@ export async function attach(tabId: number): Promise<void> {
   await detaching.get(tabId);
   const inflight = attaching.get(tabId);
   if (inflight) return inflight;
-  if (attached.has(tabId)) return;
+  if (attached.has(tabId)) {
+    usedAt.set(tabId, Date.now());
+    return;
+  }
   const attempt: Attempt = { cancelled: false };
   attempts.set(tabId, attempt);
   const p = (async () => {

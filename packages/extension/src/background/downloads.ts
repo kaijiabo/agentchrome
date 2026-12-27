@@ -462,13 +462,26 @@ export async function enableOnTab(tabId: number): Promise<void> {
     chrome.debugger.sendCommand({ tabId }, "Page.addScriptToEvaluateOnNewDocument", { source: PAGE_DOWNLOAD_HOOK }),
     chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: PAGE_DOWNLOAD_HOOK }),
   ]).catch(() => {});
-  await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: "window.__acmDlActive = true" }).catch(() => {});
+  await setHookActive(tabId, true);
 }
 
-// The page hook outlives the debugger in the current document: turn it off before letting go of the tab.
-cdp.onBeforeDetach(async (tabId) => {
-  await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: "window.__acmDlActive = false" }).catch(() => {});
-});
+/** Turn the page download hook on or off in every frame (Runtime.evaluate alone reaches only the top frame). */
+async function setHookActive(tabId: number, on: boolean) {
+  await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: `window.__acmDlActive = ${on}` }).catch(() => {});
+  await chrome.scripting
+    .executeScript({
+      target: { tabId, allFrames: true },
+      world: "MAIN",
+      func: (active: boolean) => {
+        if ("__acmDlActive" in window) (window as any).__acmDlActive = active;
+      },
+      args: [on],
+    })
+    .catch(() => {});
+}
+
+// The page hook outlives the debugger in the current documents: turn it off before letting go of the tab.
+cdp.onBeforeDetach((tabId) => setHookActive(tabId, false));
 
 /** Handle CDP Fetch.requestPaused and Runtime.bindingCalled events on attached agent tabs. */
 export function handleCdpEvent(tabId: number, method: string, params: any) {
