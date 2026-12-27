@@ -1,6 +1,6 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { AGENTS, copyToClipboard, installSkill, openUrl, removeLegacy, SERVER_NAME, uninstallSkill } from "./agents";
@@ -110,7 +110,7 @@ function documentsDir(): string {
 }
 
 function extensionDirCandidates(): string[] {
-  if (process.env.ACM_EXTENSION_DIR) return [process.env.ACM_EXTENSION_DIR];
+  if (process.env.ACM_EXTENSION_DIR) return [resolve(process.env.ACM_EXTENSION_DIR)];
   return [join(documentsDir(), EXT_FOLDER), join(homedir(), EXT_FOLDER)];
 }
 
@@ -164,13 +164,23 @@ function dropKey(dir: string) {
   writeFileSync(file, JSON.stringify(manifest, null, 2));
 }
 
-async function stageExtension(server: string, dest: string) {
+/** Marks an error raised after the loaded folder was touched, so setup never moves on to another folder then. */
+class SwapError extends Error {}
+
+async function stageExtension(server: string, target: string) {
+  const dest = resolve(target);
   const keepPathId = loadedWithoutKey(dest);
   const here = dirname(fileURLToPath(import.meta.url));
   const bundled = [join(here, "extension"), join(here, "../../extension/dist")].find((p) => existsSync(join(p, "manifest.json")));
   // Build the new copy next to the old one and swap at the end, so a failed download leaves the loaded folder as it was.
   const staging = `${dest}.staging-${process.pid}`;
-  rmSync(staging, { recursive: true, force: true });
+  const backup = `${dest}.old-${process.pid}`;
+  const clean = (p: string) => {
+    try {
+      rmSync(p, { recursive: true, force: true });
+    } catch {}
+  };
+  clean(staging);
   mkdirSync(staging, { recursive: true });
   try {
     if (bundled) {
@@ -189,10 +199,33 @@ async function stageExtension(server: string, dest: string) {
     }
     if (keepPathId) dropKey(staging);
     writeFileSync(join(staging, "README.txt"), README_TXT);
-    rmSync(dest, { recursive: true, force: true });
-    renameSync(staging, dest);
+    const hadOld = existsSync(dest);
+    if (hadOld) renameWithRetry(dest, backup);
+    try {
+      renameWithRetry(staging, dest);
+    } catch (e) {
+      if (hadOld) {
+        try {
+          renameWithRetry(backup, dest);
+        } catch {}
+      }
+      throw new SwapError(`Could not replace ${dest}: ${(e as Error).message}`);
+    }
+    if (hadOld) clean(backup);
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    clean(staging);
+  }
+}
+
+/** Windows antivirus, indexing or Explorer can hold a folder for a moment. */
+function renameWithRetry(from: string, to: string) {
+  for (let i = 0; ; i++) {
+    try {
+      return renameSync(from, to);
+    } catch (e: any) {
+      if (i >= 5 || !["EPERM", "EBUSY", "EACCES"].includes(e?.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
   }
 }
 
@@ -206,14 +239,15 @@ async function ensureExtension(server: string): Promise<string> {
       dest = dir;
       break;
     } catch (e: any) {
-      // macOS may refuse Documents to the terminal (privacy settings); fall back to the next visible folder.
-      if (e?.code !== "EPERM" && e?.code !== "EACCES") throw e;
+      // macOS may refuse Documents to the terminal (privacy settings); fall back to the next visible folder,
+      // but never after the loaded folder was touched.
+      if (e instanceof SwapError || (e?.code !== "EPERM" && e?.code !== "EACCES")) throw e;
       lastError = e;
     }
   }
   if (!dest) throw lastError ?? new Error(`Could not find a free folder for the extension. Set ACM_EXTENSION_DIR to choose one.`);
   // Older versions unpacked to a hidden folder. Keep it current so a copy already loaded from there keeps working.
-  if (existsSync(join(LEGACY_EXT_DIR, "manifest.json")) && LEGACY_EXT_DIR !== dest) {
+  if (existsSync(join(LEGACY_EXT_DIR, "manifest.json")) && resolve(LEGACY_EXT_DIR) !== dest) {
     // Staged on its own, so it keeps its own extension ID whatever the new folder got.
     await stageExtension(server, LEGACY_EXT_DIR).catch(() => {});
   }

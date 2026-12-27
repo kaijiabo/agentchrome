@@ -45,7 +45,7 @@ Chrome shows "started debugging this browser" while the extension is attached. T
 
 Chrome shows only one "Agent Chrome started debugging this browser" bar at a time. Two copies with different extension IDs, such as the Chrome Web Store version in one profile and an unpacked folder in another, cannot debug at the same time. While one copy works, Chrome closes the other copy's bar the moment it opens.
 
-Agent Chrome 0.1.7 and later spot this, retry for a few seconds and then tell the agent `Chrome refused the debugger because another copy of Agent Chrome is debugging this browser right now`. Older versions read it as Cancel and paused every agent.
+Agent Chrome 0.1.7 and later spot this, retry for a few seconds and then tell the agent `Chrome refused the debugger because another copy of Agent Chrome is debugging this browser right now`. Navigation still works in the meantime. Agent tabs also let go of the debugger after 2 minutes without use, so a finished agent no longer holds the bar. Older versions read it as Cancel and paused every agent, and kept the bar up until their tabs closed.
 
 To fix it for good, open `chrome://extensions` in each profile and check the ID under Agent Chrome. Keep one copy everywhere: the Chrome Web Store version, or the same unpacked folder. Folders unpacked by 0.1.7 and later already use the Web Store ID.
 

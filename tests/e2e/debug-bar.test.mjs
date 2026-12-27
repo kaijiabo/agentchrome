@@ -37,8 +37,11 @@ test("another copy holding the debugger gets a clear error, not a paused session
   await other.evaluate((id) => self.hold(id), heldTab);
 
   await mcp.call("tabs_context", { task: "Debug bar conflict" });
+  // Navigation falls back to the tabs API once the retries run out.
+  const nav = await mcp.call("navigate", { url: fixture.url });
+  assert.ok(!nav.isError, nav.text);
   const started = Date.now();
-  const r = await mcp.call("navigate", { url: fixture.url });
+  const r = await mcp.call("javascript_tool", { text: "document.title" });
   assert.equal(r.isError, true, r.text);
   assert.match(r.text, /another copy of Agent Chrome is debugging this browser/);
   assert.ok(Date.now() - started > 5000, "retries for a few seconds before giving up");
@@ -58,4 +61,17 @@ test("our copy keeps working when the other copy attaches while our bar is up", 
   await other.evaluate((id) => self.hold(id).then(() => "held", (e) => String(e)), heldTab);
   const r = await mcp.call("javascript_tool", { text: "document.title" });
   assert.ok(!r.isError, r.text);
+});
+
+test("an idle agent tab lets go of the debugger, so another copy can debug", async () => {
+  const r = await browser.sw.evaluate((ms) => globalThis.__acmRelease(Date.now() + ms), 3 * 60_000);
+  assert.ok(r.released >= 1, JSON.stringify(r));
+  await new Promise((res) => setTimeout(res, 6000)); // our bar closes 5 s after our last tab detaches
+  assert.equal(await other.evaluate((id) => self.hold(id).then(() => "held", (e) => String(e)), heldTab), "held");
+
+  // While the other copy holds the bar, navigation still works through the tabs API.
+  const nav = await mcp.call("navigate", { url: `${fixture.url}/second` });
+  assert.ok(!nav.isError, nav.text);
+  assert.match(nav.text, /Second page/);
+  await other.evaluate((id) => self.release(id), heldTab);
 });
