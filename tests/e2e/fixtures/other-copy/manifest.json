@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Agent Chrome",
+  "version": "0.0.1",
+  "description": "Test fixture: a second copy of Agent Chrome with a different extension ID.",
+  "permissions": ["debugger", "tabs"],
+  "background": { "service_worker": "other-copy.js" }
+}

@@ -4,7 +4,7 @@ description: Fixes for Agent Chrome problems: no browser connected, paused sessi
 slug: docs/troubleshooting
 type: docs
 nav: Troubleshooting
-updated: 2026-11-04
+updated: 2026-12-27
 ---
 
 # Agent Chrome Troubleshooting: Fix Connection and Tool Errors
@@ -22,6 +22,7 @@ agentchrome status
 | `No browser is connected` | Chrome is closed, or the profile is not paired. Open Chrome and check that the toolbar popup says **Connected**. |
 | Gemini CLI shows the server as **Disabled** | Gemini turns off MCP servers in untrusted folders. Trust the folder with `/permissions` inside Gemini. |
 | A tool says the session is **paused** | You pressed **Stop** on the page, or **Cancel** on Chrome's debugging bar. Resume from the popup. Agents should ask before continuing. |
+| `Chrome refused the debugger because another copy of Agent Chrome is debugging` | Two copies of Agent Chrome with different IDs are installed. Use the same copy in every profile (see [the debugging bar](#the-debugging-bar)). |
 | Pairing says the code is wrong or expired | Run `agentchrome pair` and use the new code within 15 minutes. Codes are single use. |
 | Opening `file://` pages fails | In `chrome://extensions`, open **Agent Chrome** > **Details** and turn on **Allow access to file URLs**. |
 | `agentchrome: command not found` | Add `~/.local/bin` to your `PATH`, or call `~/.local/bin/agentchrome`. |
@@ -39,6 +40,14 @@ agentchrome status
 ## The debugging bar
 
 Chrome shows "started debugging this browser" while the extension is attached. This is Chrome's own notice. If you press Cancel, every agent stops and is told why.
+
+### Use the same copy of Agent Chrome in every profile
+
+Chrome shows only one "Agent Chrome started debugging this browser" bar at a time. Two copies with different extension IDs, such as the Chrome Web Store version in one profile and an unpacked folder in another, cannot debug at the same time. While one copy works, Chrome closes the other copy's bar the moment it opens.
+
+Agent Chrome 0.1.7 and later spot this, retry for a few seconds and then tell the agent `Chrome refused the debugger because another copy of Agent Chrome is debugging this browser right now`. Navigation still works in the meantime. Agent tabs also let go of the debugger after 2 minutes without use, so a finished agent no longer holds the bar. Older versions read it as Cancel and paused every agent, and kept the bar up until their tabs closed.
+
+To fix it for good, open `chrome://extensions` in each profile and check the ID under Agent Chrome. Keep one copy everywhere: the Chrome Web Store version, or the same unpacked folder. Folders unpacked by 0.1.7 and later already use the Web Store ID.
 
 ## Check the agent config
 

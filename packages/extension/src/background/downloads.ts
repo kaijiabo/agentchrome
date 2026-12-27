@@ -228,6 +228,8 @@ async function uploadCaptured(tabId: number, bytes: Uint8Array<ArrayBuffer>, nam
 export const PAGE_DOWNLOAD_HOOK = `(() => {
   if (window.__acmDlHooked) return;
   window.__acmDlHooked = true;
+  // Off once the extension lets go of the tab: downloads then go through Chrome as usual.
+  window.__acmDlActive = true;
   const MAX_BYTES = ${MAX_CAPTURE_BYTES};
   const blobs = new Map();
   const origCreate = URL.createObjectURL.bind(URL);
@@ -336,6 +338,7 @@ export const PAGE_DOWNLOAD_HOOK = `(() => {
   }
 
   function handleAnchor(a) {
+    if (window.__acmDlActive === false) return false;
     if (!a || typeof a.hasAttribute !== "function" || !a.hasAttribute("download")) return false;
     const rawHref = a.getAttribute("href") || "";
     const href = a.href || rawHref;
@@ -368,7 +371,9 @@ export const PAGE_DOWNLOAD_HOOK = `(() => {
   };
 
   if (typeof window.showSaveFilePicker === "function" || "showSaveFilePicker" in window) {
+    const origPicker = window.showSaveFilePicker;
     window.showSaveFilePicker = async function(options) {
+      if (window.__acmDlActive === false && typeof origPicker === "function") return origPicker.apply(window, arguments);
       const suggestedName = (options && options.suggestedName) || "download";
       const types = options && Array.isArray(options.types) ? options.types : [];
       let defaultMime = "application/octet-stream";
@@ -457,7 +462,26 @@ export async function enableOnTab(tabId: number): Promise<void> {
     chrome.debugger.sendCommand({ tabId }, "Page.addScriptToEvaluateOnNewDocument", { source: PAGE_DOWNLOAD_HOOK }),
     chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: PAGE_DOWNLOAD_HOOK }),
   ]).catch(() => {});
+  await setHookActive(tabId, true);
 }
+
+/** Turn the page download hook on or off in every frame (Runtime.evaluate alone reaches only the top frame). */
+async function setHookActive(tabId: number, on: boolean) {
+  await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: `window.__acmDlActive = ${on}` }).catch(() => {});
+  await chrome.scripting
+    .executeScript({
+      target: { tabId, allFrames: true },
+      world: "MAIN",
+      func: (active: boolean) => {
+        if ("__acmDlActive" in window) (window as any).__acmDlActive = active;
+      },
+      args: [on],
+    })
+    .catch(() => {});
+}
+
+// The page hook outlives the debugger in the current documents: turn it off before letting go of the tab.
+cdp.onBeforeDetach((tabId) => setHookActive(tabId, false));
 
 /** Handle CDP Fetch.requestPaused and Runtime.bindingCalled events on attached agent tabs. */
 export function handleCdpEvent(tabId: number, method: string, params: any) {

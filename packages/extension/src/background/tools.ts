@@ -402,7 +402,8 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
       if (!entry) throw new Error(delta < 0 ? "There is no previous page." : "There is no next page.");
       await go(cdp.send(tabId, "Page.navigateToHistoryEntry", { entryId: entry.id }));
     };
-    const blocked = (e: unknown) => /Cannot control this tab/i.test(String((e as Error)?.message));
+    // No debugger here (a page Chrome protects, or another copy of Agent Chrome holds the bar): the tabs API still navigates.
+    const blocked = (e: unknown) => /Cannot control this tab|another copy of Agent Chrome/i.test(String((e as Error)?.message));
     if (url === "back") await history(-1).catch((e) => (blocked(e) ? chrome.tabs.goBack(tabId) : Promise.reject(e)));
     else if (url === "forward") await history(1).catch((e) => (blocked(e) ? chrome.tabs.goForward(tabId) : Promise.reject(e)));
     else if (url === "reload") await go(cdp.send(tabId, "Page.reload", { ignoreCache: false })).catch((e) => (blocked(e) ? chrome.tabs.reload(tabId) : Promise.reject(e)));
@@ -420,8 +421,7 @@ const handlers: Record<string, (a: Args, c: Ctx) => Promise<CallToolResult>> = {
           const nav = (await go(cdp.send(tabId, "Page.navigate", { url: target }))) ?? {};
           if (nav.errorText && nav.errorText !== "net::ERR_ABORTED") navError = nav.errorText;
         } catch (e) {
-          // The debugger can't attach (another extension's frame); the tabs API still navigates.
-          if (!/Cannot control this tab/i.test(String((e as Error).message))) throw e;
+          if (!blocked(e)) throw e;
           await chrome.tabs.update(tabId, { url: target });
         }
       }
@@ -959,7 +959,11 @@ export async function runTool(name: string, args: Args, info: SessionInfo, signa
       const result = await Promise.race([
         h(args, { session, info, signal }),
         new Promise<never>((_, rej) => {
-          onAbort = () => rej(new Error("Cancelled"));
+          onAbort = () => {
+            // A cancelled call must not attach and act later: end this tab's attach retries unless another call uses it.
+            if (tabId !== undefined && (passThroughState.get(tabId)?.depth ?? 0) <= 1) cdp.stopAttachRetries([tabId]);
+            rej(new Error("Cancelled"));
+          };
           signal.addEventListener("abort", onAbort, { once: true });
         }),
       ]);
@@ -985,6 +989,35 @@ export async function runTool(name: string, args: Args, info: SessionInfo, signa
     return withTabLock(tabId, signal, exec).catch((e) => ({ content: [text(`Error: ${(e as Error)?.message ?? String(e)}`)], isError: true }));
   }
   return exec();
+}
+
+/**
+ * Let go of the debugger on tabs no agent has used for a while. While any tab stays attached, Chrome keeps the
+ * "started debugging this browser" bar up, which blocks every other copy of Agent Chrome (a different extension ID)
+ * from debugging at all. The next tool call on the tab attaches again.
+ */
+export const RELEASE_DEBUGGER_AFTER_MS = 2 * 60_000;
+export async function releaseIdleDebuggers(now = Date.now()): Promise<{ released: number }> {
+  const out = { released: 0 };
+  const busy = (tabId: number) =>
+    passThroughState.has(tabId) ||
+    tabChains.has(tabId) ||
+    rec.isRecording(tabId) ||
+    cdp.isAttaching(tabId) ||
+    now - cdp.lastUsed(tabId) < RELEASE_DEBUGGER_AFTER_MS ||
+    downloads.hasPending(tabId) ||
+    Boolean(cdp.dialogOf(tabId)) ||
+    Boolean(cdp.chooserOf(tabId));
+  for (const tabId of cdp.attachedTabs()) {
+    if (busy(tabId)) continue;
+    // A user's own tab that an agent used has no owner; the last-use check above covers it.
+    const owners = await sessionsForTab(tabId);
+    if (owners.some((s) => now - s.lastActive < RELEASE_DEBUGGER_AFTER_MS)) continue;
+    if (busy(tabId) || !cdp.isAttached(tabId)) continue;
+    await cdp.detach(tabId);
+    out.released++;
+  }
+  return out;
 }
 
 export async function setSessionPaused(s: SessionState, paused: boolean, reason?: string) {

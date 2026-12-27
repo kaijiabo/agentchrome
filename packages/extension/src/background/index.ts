@@ -2,9 +2,9 @@
 
 import { WS_SUBPROTOCOL, WS_TOKEN_PREFIX, type ServerToExtension } from "@agentchrome/protocol";
 import { getConnection, getSettings, resolvePrompt, setConnection, setSettings } from "./settings";
-import { allSessions, sweepIdle, updateSession } from "./sessions";
-import { runTool, setPaused, setSessionPaused } from "./tools";
-import { onUserCancel } from "./cdp";
+import { allSessions, groupTabs, sessionsForTab, sweepIdle, updateSession, type SessionState } from "./sessions";
+import { releaseIdleDebuggers, runTool, setPaused, setSessionPaused } from "./tools";
+import { onUserCancel, stopAttachRetries } from "./cdp";
 
 const VERSION = chrome.runtime.getManifest().version;
 
@@ -267,18 +267,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "acm:settings":
         return setSettings(msg.patch);
       case "acm:stop":
+        if (sender.tab?.id !== undefined) stopAttachRetries(await sessionTabIds(await sessionsForTab(sender.tab.id), sender.tab.id));
         return { paused: await setPaused(sender.tab?.id, true) };
       case "acm:resume":
         return { resumed: await setPaused(sender.tab?.id, false) };
       case "acm:resume-all":
         return { resumed: await setPaused(undefined, false) };
       case "acm:stop-all":
+        stopAttachRetries();
         for (const ac of inflight.values()) ac.abort();
         return { paused: await setPaused(undefined, true) };
       case "acm:session-pause": {
         const s = (await allSessions()).find((x) => x.id === msg.id);
         if (!s) return { ok: false };
-        if (msg.paused) for (const [id, ac] of inflight) if (callSession.get(id) === s.id) ac.abort();
+        if (msg.paused) {
+          stopAttachRetries(await sessionTabIds([s]));
+          for (const [id, ac] of inflight) if (callSession.get(id) === s.id) ac.abort();
+        }
         await setSessionPaused(s, Boolean(msg.paused));
         return { ok: true };
       }
@@ -312,8 +317,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
+/** Every tab of these sessions, plus extra ids, so Stop ends only their attaches in progress. */
+async function sessionTabIds(list: SessionState[], ...extra: number[]): Promise<number[]> {
+  const ids = new Set(extra);
+  for (const s of list) {
+    if (s.currentTabId !== undefined) ids.add(s.currentTabId);
+    for (const t of await groupTabs(s)) if (t.id !== undefined) ids.add(t.id);
+  }
+  return [...ids];
+}
+
 // The debugging bar's Cancel button detaches every tab: treat it like Stop all.
 onUserCancel(() => {
+  stopAttachRetries();
   for (const ac of inflight.values()) ac.abort();
   setPaused(undefined, true, "debugger");
 });
@@ -343,6 +359,7 @@ chrome.alarms.onAlarm.addListener((a) => {
   }
   if (a.name === "acm-keepalive") pollConnect(); // resume after the service worker was suspended
   if (a.name === "acm-keepalive") sweepIdle().catch(() => {});
+  if (a.name === "acm-keepalive") releaseIdleDebuggers().catch(() => {});
 });
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(async (d) => {
@@ -359,4 +376,5 @@ self.addEventListener("online", () => {
 // Test hook: lets automated end-to-end tests pair without the popup.
 (globalThis as any).__acmPair = pair;
 (globalThis as any).__acmSweep = (now?: number) => sweepIdle(now);
+(globalThis as any).__acmRelease = (now?: number) => releaseIdleDebuggers(now);
 (globalThis as any).__acmStatus = () => ({ status, lastError });
