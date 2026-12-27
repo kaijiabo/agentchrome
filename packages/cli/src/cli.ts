@@ -181,6 +181,7 @@ async function stageExtension(server: string, target: string) {
     } catch {}
   };
   clean(staging);
+  clean(backup);
   mkdirSync(staging, { recursive: true });
   try {
     if (bundled) {
@@ -200,15 +201,20 @@ async function stageExtension(server: string, target: string) {
     if (keepPathId) dropKey(staging);
     writeFileSync(join(staging, "README.txt"), README_TXT);
     const hadOld = existsSync(dest);
-    if (hadOld) renameWithRetry(dest, backup);
+    let movedOld = false;
     try {
+      if (hadOld) {
+        renameWithRetry(dest, backup);
+        movedOld = true;
+      }
       renameWithRetry(staging, dest);
     } catch (e) {
-      if (hadOld) {
+      if (movedOld) {
         try {
           renameWithRetry(backup, dest);
         } catch {}
       }
+      // The parent folder already took the staging copy, so this is not a refused folder: never move on to another.
       throw new SwapError(`Could not replace ${dest}: ${(e as Error).message}`);
     }
     if (hadOld) clean(backup);
@@ -236,7 +242,7 @@ async function ensureExtension(server: string): Promise<string> {
     if (!isOurs(dir)) continue;
     try {
       await stageExtension(server, dir);
-      dest = dir;
+      dest = resolve(dir);
       break;
     } catch (e: any) {
       // macOS may refuse Documents to the terminal (privacy settings); fall back to the next visible folder,

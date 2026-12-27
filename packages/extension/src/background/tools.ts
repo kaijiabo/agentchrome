@@ -995,12 +995,21 @@ export async function runTool(name: string, args: Args, info: SessionInfo, signa
 export const RELEASE_DEBUGGER_AFTER_MS = 2 * 60_000;
 export async function releaseIdleDebuggers(now = Date.now()): Promise<{ released: number }> {
   const out = { released: 0 };
+  const busy = (tabId: number) =>
+    passThroughState.has(tabId) ||
+    tabChains.has(tabId) ||
+    rec.isRecording(tabId) ||
+    cdp.isAttaching(tabId) ||
+    now - cdp.lastUsed(tabId) < RELEASE_DEBUGGER_AFTER_MS ||
+    downloads.hasPending(tabId) ||
+    Boolean(cdp.dialogOf(tabId)) ||
+    Boolean(cdp.chooserOf(tabId));
   for (const tabId of cdp.attachedTabs()) {
-    if (passThroughState.has(tabId) || tabChains.has(tabId) || rec.isRecording(tabId)) continue;
-    // A tab attached moments ago may not have joined its agent's group yet.
-    if (now - cdp.attachedSince(tabId) < RELEASE_DEBUGGER_AFTER_MS) continue;
+    if (busy(tabId)) continue;
+    // Only agent tabs: a tab of the user's that an agent was pointed at stays as it was.
     const owners = await sessionsForTab(tabId);
-    if (owners.some((s) => now - s.lastActive < RELEASE_DEBUGGER_AFTER_MS)) continue;
+    if (!owners.length || owners.some((s) => now - s.lastActive < RELEASE_DEBUGGER_AFTER_MS)) continue;
+    if (busy(tabId) || !cdp.isAttached(tabId)) continue;
     await cdp.detach(tabId);
     out.released++;
   }

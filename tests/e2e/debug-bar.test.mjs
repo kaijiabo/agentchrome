@@ -66,6 +66,9 @@ test("our copy keeps working when the other copy attaches while our bar is up", 
 test("an idle agent tab lets go of the debugger, so another copy can debug", async () => {
   const r = await browser.sw.evaluate((ms) => globalThis.__acmRelease(Date.now() + ms), 3 * 60_000);
   assert.ok(r.released >= 1, JSON.stringify(r));
+  // The page's download hook stands down, so the user's own downloads go through Chrome again.
+  const agentPage = browser.context.pages().find((p) => p.url() === `${fixture.url}/`);
+  assert.equal(await agentPage.evaluate(() => window.__acmDlActive), false);
   await new Promise((res) => setTimeout(res, 6000)); // our bar closes 5 s after our last tab detaches
   assert.equal(await other.evaluate((id) => self.hold(id).then(() => "held", (e) => String(e)), heldTab), "held");
 

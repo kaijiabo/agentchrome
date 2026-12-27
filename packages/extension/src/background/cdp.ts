@@ -162,7 +162,7 @@ chrome.debugger.onEvent.addListener((source, method, params: any) => {
 const CONFLICT_RETRY_MS = [500, 1000, 2000, 3000];
 export const BAR_CONFLICT_MESSAGE =
   'Chrome refused the debugger because another copy of Agent Chrome is debugging this browser right now. Chrome shows only one "Agent Chrome started debugging this browser" bar, so copies with different extension IDs (for example the Chrome Web Store version in one profile and an unpacked copy in another) cannot work at the same time. Retry when the other agent is done, or ask the user to install the same copy in every Chrome profile: https://agentchrome.dev/docs/troubleshooting';
-type Probe = { newBar: boolean; reason?: string };
+type Probe = { newBar: boolean; reason?: string; notified?: boolean };
 /** Attaches being confirmed: whether they opened a new bar, and the detach reason Chrome sent meanwhile. */
 const probing = new Map<number, Probe>();
 /** Attaches in progress, so Stop and Cancel can end them at once, even mid-wait. */
@@ -180,12 +180,15 @@ export function stopAttachRetries(tabIds?: number[]) {
 }
 
 function wait(a: Attempt, ms: number) {
+  if (a.cancelled) return Promise.resolve();
   return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    a.wake = () => {
+    const done = () => {
       clearTimeout(timer);
+      a.wake = undefined;
       resolve();
     };
+    const timer = setTimeout(done, ms);
+    a.wake = done;
   });
 }
 
@@ -197,13 +200,15 @@ chrome.debugger.onDetach.addListener((source, reason) => {
     // The attach in progress settles it; only an unconfirmed new bar can be the conflict.
     probe.reason ??= reason;
     if (reason !== "canceled_by_user" || probe.newBar) return;
+    probe.notified = true;
   }
   if (reason !== "canceled_by_user") return;
   userCancelled(source.tabId);
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   attached.delete(tabId);
-  attachedAt.delete(tabId);
+  usedAt.delete(tabId);
+  stopAttachRetries([tabId]);
   tabs.delete(tabId);
 });
 
@@ -223,9 +228,16 @@ export function onAttach(cb: (tabId: number) => Promise<void> | void) {
   attachListeners.add(cb);
 }
 export const attachedTabs = () => [...attached];
-const attachedAt = new Map<number, number>();
-/** When the debugger last attached to the tab. */
-export const attachedSince = (tabId: number) => attachedAt.get(tabId) ?? 0;
+const usedAt = new Map<number, number>();
+/** When the tab last attached or ran a debugger command. */
+export const lastUsed = (tabId: number) => usedAt.get(tabId) ?? 0;
+export const isAttaching = (tabId: number) => attaching.has(tabId) || detaching.has(tabId);
+const detaching = new Map<number, Promise<void>>();
+const beforeDetach = new Set<(tabId: number) => Promise<void> | void>();
+/** Runs while the tab is still attached, right before the extension lets go of it. */
+export function onBeforeDetach(cb: (tabId: number) => Promise<void> | void) {
+  beforeDetach.add(cb);
+}
 
 export function onCdpEvent(l: Listener) {
   listeners.add(l);
@@ -253,6 +265,7 @@ async function settle(tabId: number, probe: Probe): Promise<"ok" | "conflict" | 
 const cancelled = () => new Error("Cancelled");
 
 export async function attach(tabId: number): Promise<void> {
+  await detaching.get(tabId);
   const inflight = attaching.get(tabId);
   if (inflight) return inflight;
   if (attached.has(tabId)) return;
@@ -279,8 +292,8 @@ export async function attach(tabId: number): Promise<void> {
       }
       if (outcome === "detached") {
         if (probe.reason === "canceled_by_user") {
-          // The bar was confirmed, then the user pressed Cancel at once: onDetach left it to us.
-          if (probe.newBar) userCancelled(tabId);
+          // The user pressed Cancel while we attached; tell everyone unless onDetach already did.
+          if (!probe.notified) userCancelled(tabId);
           throw cancelled();
         }
         throw new Error(`The debugger detached from tab ${tabId} (${probe.reason}). Try again.`);
@@ -289,11 +302,12 @@ export async function attach(tabId: number): Promise<void> {
         await chrome.debugger.detach({ tabId }).catch(() => {});
         throw new Error(`Cannot control this tab (${outcome.error || "the debugger does not answer"}). Another debugger, such as DevTools, may be attached.`);
       }
+      if (attempt.cancelled) throw cancelled();
       if (retry >= CONFLICT_RETRY_MS.length) throw new Error(BAR_CONFLICT_MESSAGE);
       await wait(attempt, CONFLICT_RETRY_MS[retry]!);
     }
     attached.add(tabId);
-    attachedAt.set(tabId, Date.now());
+    usedAt.set(tabId, Date.now());
     userDetached.delete(tabId);
     await Promise.all([
       chrome.debugger.sendCommand({ tabId }, "Log.enable"),
@@ -361,14 +375,15 @@ async function attachOnce(tabId: number): Promise<boolean> {
 
 export async function send<T = any>(tabId: number, method: string, params?: Record<string, unknown>): Promise<T> {
   await attach(tabId);
+  usedAt.set(tabId, Date.now());
   try {
     return (await chrome.debugger.sendCommand({ tabId }, method, params)) as T;
   } catch (e) {
     const msg = (e as Error).message ?? String(e);
     if (/not attached|detached/i.test(msg)) {
       attached.delete(tabId);
-      // Let a pending detach event land first: after the user's Cancel, never attach again on our own.
-      await sleep(0);
+      // Let a pending detach event land first (it can trail the reply): after the user's Cancel, never attach again.
+      for (let i = 0; i < 10 && !userDetached.has(tabId); i++) await sleep(30);
       if (userDetached.has(tabId)) throw cancelled();
       await attach(tabId);
       return (await chrome.debugger.sendCommand({ tabId }, method, params)) as T;
@@ -378,9 +393,20 @@ export async function send<T = any>(tabId: number, method: string, params?: Reco
 }
 
 export async function detach(tabId: number) {
-  if (!attached.has(tabId)) return;
-  attached.delete(tabId);
-  await chrome.debugger.detach({ tabId }).catch(() => {});
+  if (!attached.has(tabId) || attaching.has(tabId)) return;
+  const running = detaching.get(tabId);
+  if (running) return running;
+  const p = (async () => {
+    for (const cb of beforeDetach) await Promise.resolve(cb(tabId)).catch(() => {});
+    attached.delete(tabId);
+    await chrome.debugger.detach({ tabId }).catch(() => {});
+  })();
+  detaching.set(tabId, p);
+  try {
+    await p;
+  } finally {
+    detaching.delete(tabId);
+  }
 }
 
 export const consoleOf = (tabId: number) => state(tabId).console;
