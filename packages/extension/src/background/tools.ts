@@ -997,6 +997,8 @@ export async function releaseIdleDebuggers(now = Date.now()): Promise<{ released
   const out = { released: 0 };
   for (const tabId of cdp.attachedTabs()) {
     if (passThroughState.has(tabId) || tabChains.has(tabId) || rec.isRecording(tabId)) continue;
+    // A tab attached moments ago may not have joined its agent's group yet.
+    if (now - cdp.attachedSince(tabId) < RELEASE_DEBUGGER_AFTER_MS) continue;
     const owners = await sessionsForTab(tabId);
     if (owners.some((s) => now - s.lastActive < RELEASE_DEBUGGER_AFTER_MS)) continue;
     await cdp.detach(tabId);

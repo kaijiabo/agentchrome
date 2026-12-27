@@ -203,6 +203,7 @@ chrome.debugger.onDetach.addListener((source, reason) => {
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   attached.delete(tabId);
+  attachedAt.delete(tabId);
   tabs.delete(tabId);
 });
 
@@ -222,6 +223,9 @@ export function onAttach(cb: (tabId: number) => Promise<void> | void) {
   attachListeners.add(cb);
 }
 export const attachedTabs = () => [...attached];
+const attachedAt = new Map<number, number>();
+/** When the debugger last attached to the tab. */
+export const attachedSince = (tabId: number) => attachedAt.get(tabId) ?? 0;
 
 export function onCdpEvent(l: Listener) {
   listeners.add(l);
@@ -289,6 +293,7 @@ export async function attach(tabId: number): Promise<void> {
       await wait(attempt, CONFLICT_RETRY_MS[retry]!);
     }
     attached.add(tabId);
+    attachedAt.set(tabId, Date.now());
     userDetached.delete(tabId);
     await Promise.all([
       chrome.debugger.sendCommand({ tabId }, "Log.enable"),
