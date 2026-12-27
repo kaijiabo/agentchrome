@@ -146,7 +146,26 @@ remove it in chrome://extensions, then delete this folder.
 https://agentchrome.dev/docs/install
 `;
 
+// Builds carry the Web Store key, so a new folder loads with the Web Store ID and every install shares one debugging
+// bar. Chrome refuses to load an installed extension whose ID changed, so a folder it already loaded without a key
+// stays without one.
+function loadedWithoutKey(dir: string): boolean {
+  try {
+    return !JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).key;
+  } catch {
+    return false;
+  }
+}
+
+function dropKey(dir: string) {
+  const file = join(dir, "manifest.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  delete manifest.key;
+  writeFileSync(file, JSON.stringify(manifest, null, 2));
+}
+
 async function stageExtension(server: string, dest: string) {
+  const keepPathId = loadedWithoutKey(dest);
   const here = dirname(fileURLToPath(import.meta.url));
   const bundled = [join(here, "extension"), join(here, "../../extension/dist")].find((p) => existsSync(join(p, "manifest.json")));
   rmSync(dest, { recursive: true, force: true });
@@ -165,6 +184,7 @@ async function stageExtension(server: string, dest: string) {
       rmSync(zip, { force: true });
     }
   }
+  if (keepPathId) dropKey(dest);
   writeFileSync(join(dest, "README.txt"), README_TXT);
 }
 
@@ -187,8 +207,10 @@ async function ensureExtension(server: string): Promise<string> {
   // Older versions unpacked to a hidden folder. Keep it current so a copy already loaded from there keeps working.
   if (existsSync(join(LEGACY_EXT_DIR, "manifest.json")) && LEGACY_EXT_DIR !== dest) {
     try {
+      const keepPathId = loadedWithoutKey(LEGACY_EXT_DIR);
       rmSync(LEGACY_EXT_DIR, { recursive: true, force: true });
       cpSync(dest, LEGACY_EXT_DIR, { recursive: true });
+      if (keepPathId) dropKey(LEGACY_EXT_DIR);
     } catch {}
   }
   return dest;

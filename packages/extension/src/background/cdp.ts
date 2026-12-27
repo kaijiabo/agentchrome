@@ -151,17 +151,34 @@ chrome.debugger.onEvent.addListener((source, method, params: any) => {
   for (const l of listeners) l(tabId, method, params);
 });
 
+// Chrome shows one "started debugging this browser" bar per extension, on every tab of every profile, and refuses
+// a second bar whose text matches one already showing (ConfirmInfoBarDelegate::EqualsDelegate compares the message).
+// So while another install of Agent Chrome with a different extension ID is debugging (the Web Store copy in one
+// profile, an unpacked copy in another), Chrome closes our brand-new bar at once and detaches us with reason
+// "canceled_by_user", though nobody pressed Cancel. A cancel that lands this soon after we opened a new bar is that
+// conflict, not the user: retry for a few seconds (the other bar closes 5 s after its last tab detaches), never pause.
+const CONFLICT_WINDOW_MS = 1500;
+const CONFLICT_RETRY_MS = [500, 1000, 2000, 3000];
+let newBarAt = 0;
+const barConflicts = new Set<number>();
+export const BAR_CONFLICT_MESSAGE =
+  'Chrome refused the debugger because another copy of Agent Chrome is debugging this browser right now. Chrome shows only one "Agent Chrome started debugging this browser" bar, so copies with different extension IDs (for example the Chrome Web Store version in one profile and an unpacked copy in another) cannot work at the same time. Retry when the other agent is done, or ask the user to install the same copy in every Chrome profile: https://agentchrome.dev/docs/troubleshooting';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 chrome.debugger.onDetach.addListener((source, reason) => {
-  if (source.tabId !== undefined) {
-    attached.delete(source.tabId);
-    if (reason === "canceled_by_user") {
-      userDetached.add(source.tabId);
-      for (const cb of cancelListeners) cb(source.tabId);
-    }
+  if (source.tabId === undefined) return;
+  attached.delete(source.tabId);
+  if (reason !== "canceled_by_user") return;
+  if (Date.now() - newBarAt < CONFLICT_WINDOW_MS) {
+    barConflicts.add(source.tabId);
+    return;
   }
+  userDetached.add(source.tabId);
+  for (const cb of cancelListeners) cb(source.tabId);
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   attached.delete(tabId);
+  barConflicts.delete(tabId);
   tabs.delete(tabId);
 });
 
@@ -182,53 +199,41 @@ export function onCdpEvent(l: Listener) {
   return () => listeners.delete(l);
 }
 
+/** Attach to the tab. With no tab attached, Chrome opens a new debugging bar, which a conflicting copy can close at once. */
+async function debuggerAttach(tabId: number) {
+  if (attached.size === 0) newBarAt = Date.now();
+  barConflicts.delete(tabId);
+  await chrome.debugger.attach({ tabId }, "1.3");
+}
+
+/**
+ * Chrome posts the bar's teardown before it answers the attach, so it runs before our next command: a command that
+ * succeeds proves the bar stayed. The detach event can trail the failed command's reply by a moment.
+ */
+async function barStayed(tabId: number): Promise<boolean> {
+  const ok = await chrome.debugger.sendCommand({ tabId }, "Runtime.enable").then(
+    () => true,
+    () => false,
+  );
+  if (ok) return true;
+  for (let i = 0; i < 10 && attached.has(tabId) && !barConflicts.has(tabId); i++) await sleep(30);
+  return !barConflicts.has(tabId);
+}
+
 export async function attach(tabId: number): Promise<void> {
   if (attached.has(tabId)) return;
   const inflight = attaching.get(tabId);
   if (inflight) return inflight;
   const p = (async () => {
-    try {
-      try {
-        await chrome.debugger.attach({ tabId }, "1.3");
-      } catch (first) {
-        // Another extension's frame (password managers, etc.) blocks attaching; it usually goes away
-        // when the focused field loses focus. Blur and try once more.
-        if (!/chrome-extension/i.test(String((first as Error).message))) throw first;
-        await chrome.scripting.executeScript({ target: { tabId }, func: () => (document.activeElement as HTMLElement | null)?.blur?.() }).catch(() => {});
-        await new Promise((r) => setTimeout(r, 250));
-        try {
-          await chrome.debugger.attach({ tabId }, "1.3");
-        } catch (second) {
-          if (!/chrome-extension/i.test(String((second as Error).message))) throw second;
-          // Still blocked: remove other extensions' injected frames (1Password, Bitwarden, Grammarly menus...).
-          // They come back the next time the user focuses a field.
-          await chrome.scripting
-            .executeScript({
-              target: { tabId, allFrames: true },
-              func: () => {
-                const sweep = (root: Document | ShadowRoot) => {
-                  for (const f of Array.from(root.querySelectorAll("iframe"))) if (/^chrome-extension:/i.test(f.getAttribute("src") ?? f.src ?? "")) f.remove();
-                  for (const el of Array.from(root.querySelectorAll("*"))) if (el.shadowRoot) sweep(el.shadowRoot);
-                };
-                sweep(document);
-                for (const el of Array.from(document.querySelectorAll("com-1password-button, com-1password-menu, com-bitwarden-inline-menu, grammarly-desktop-integration"))) el.remove();
-              },
-            })
-            .catch(() => {});
-          await new Promise((r) => setTimeout(r, 150));
-          await chrome.debugger.attach({ tabId }, "1.3");
-        }
-      }
-    } catch (e) {
-      const msg = (e as Error).message ?? String(e);
-      if (!/already attached/i.test(msg)) {
-        throw new Error(`Cannot control this tab (${msg}). Chrome blocks extensions on chrome:// pages, the Chrome Web Store and other extensions.`);
-      }
+    for (let retry = 0; ; retry++) {
+      await attachOnce(tabId);
+      if (await barStayed(tabId)) break;
+      attached.delete(tabId);
+      if (retry >= CONFLICT_RETRY_MS.length) throw new Error(BAR_CONFLICT_MESSAGE);
+      await sleep(CONFLICT_RETRY_MS[retry]!);
     }
-    attached.add(tabId);
-    userDetached.delete(tabId);
+    if (!attached.has(tabId)) throw new Error(`The debugger detached from tab ${tabId}. Try again.`);
     await Promise.all([
-      chrome.debugger.sendCommand({ tabId }, "Runtime.enable"),
       chrome.debugger.sendCommand({ tabId }, "Log.enable"),
       chrome.debugger.sendCommand({ tabId }, "Network.enable", { maxTotalBufferSize: 10_000_000 }),
       chrome.debugger.sendCommand({ tabId }, "Page.enable"),
@@ -246,6 +251,49 @@ export async function attach(tabId: number): Promise<void> {
   } finally {
     attaching.delete(tabId);
   }
+}
+
+async function attachOnce(tabId: number): Promise<void> {
+  try {
+    try {
+      await debuggerAttach(tabId);
+    } catch (first) {
+      // Another extension's frame (password managers, etc.) blocks attaching; it usually goes away
+      // when the focused field loses focus. Blur and try once more.
+      if (!/chrome-extension/i.test(String((first as Error).message))) throw first;
+      await chrome.scripting.executeScript({ target: { tabId }, func: () => (document.activeElement as HTMLElement | null)?.blur?.() }).catch(() => {});
+      await sleep(250);
+      try {
+        await debuggerAttach(tabId);
+      } catch (second) {
+        if (!/chrome-extension/i.test(String((second as Error).message))) throw second;
+        // Still blocked: remove other extensions' injected frames (1Password, Bitwarden, Grammarly menus...).
+        // They come back the next time the user focuses a field.
+        await chrome.scripting
+          .executeScript({
+            target: { tabId, allFrames: true },
+            func: () => {
+              const sweep = (root: Document | ShadowRoot) => {
+                for (const f of Array.from(root.querySelectorAll("iframe"))) if (/^chrome-extension:/i.test(f.getAttribute("src") ?? f.src ?? "")) f.remove();
+                for (const el of Array.from(root.querySelectorAll("*"))) if (el.shadowRoot) sweep(el.shadowRoot);
+              };
+              sweep(document);
+              for (const el of Array.from(document.querySelectorAll("com-1password-button, com-1password-menu, com-bitwarden-inline-menu, grammarly-desktop-integration"))) el.remove();
+            },
+          })
+          .catch(() => {});
+        await sleep(150);
+        await debuggerAttach(tabId);
+      }
+    }
+  } catch (e) {
+    const msg = (e as Error).message ?? String(e);
+    if (!/already attached/i.test(msg)) {
+      throw new Error(`Cannot control this tab (${msg}). Chrome blocks extensions on chrome:// pages, the Chrome Web Store and other extensions.`);
+    }
+  }
+  attached.add(tabId);
+  userDetached.delete(tabId);
 }
 
 export async function send<T = any>(tabId: number, method: string, params?: Record<string, unknown>): Promise<T> {

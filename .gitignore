@@ -9,6 +9,7 @@ test-results
 packages/server/wrangler.self.jsonc
 packages/server/public
 packages/extension/agentchrome-extension.zip
+packages/extension/agentchrome-extension-store.zip
 packages/cli/README.md
 integrations/*.zip
 store/*.zip
