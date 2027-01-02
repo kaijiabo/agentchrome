@@ -28,7 +28,7 @@ __ANALYTICS__
       "@type": "SoftwareApplication",
       "name": "Agent Chrome",
       "applicationCategory": "DeveloperApplication",
-      "softwareVersion": "0.1.5",
+      "softwareVersion": "0.1.7",
       "operatingSystem": "macOS, Windows, Linux (Google Chrome 120+)",
       "description": "Open-source Chrome extension and remote MCP server that lets AI agents like Claude Code, Codex, Gemini CLI, Antigravity, Grok, Cursor, opencode, Claude.ai and ChatGPT control your real, signed-in Chrome profiles in parallel dedicated background windows without stealing OS focus or interrupting your active tab.",
       "url": "__SERVER__",
@@ -52,6 +52,16 @@ __ANALYTICS__
         "https://github.com/kaijiabo/agentchrome",
         "https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj"
       ]
+    },
+    {
+      "@type": "VideoObject",
+      "name": "Agent Chrome launch film",
+      "description": "Claude Code and Codex each work in their own background window of your signed-in Chrome while you keep browsing.",
+      "thumbnailUrl": "__SERVER__/media/launch-film.jpg",
+      "contentUrl": "__SERVER__/media/launch-film.mp4",
+      "uploadDate": "2027-01-01T00:00:00-08:00",
+      "duration": "PT56S",
+      "publisher": { "@id": "__SERVER__/#org" }
     },
     {
       "@type": "Organization",
@@ -421,38 +431,17 @@ h1 em{
   background:linear-gradient(180deg,rgba(76,130,255,.55) 0%,rgba(255,255,255,.12) 30%,rgba(255,255,255,.04) 100%);
   box-shadow:0 40px 100px -28px rgba(0,0,0,.9),0 0 80px -28px rgba(47,107,255,.38);
 }
-.hero-win{border-radius:15px;overflow:hidden;background:#111115}
-.hero-chrome{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  min-height:42px;
-  padding:8px 14px;
-  background:#141419;
-  border-bottom:1px solid var(--line);
-  flex-wrap:wrap;
-}
-.dots{display:inline-flex;gap:6px;margin-right:6px}
-.dots i{width:10px;height:10px;border-radius:50%;background:#2E2E36}
-.wtab{
-  display:inline-flex;
-  align-items:center;
-  gap:7px;
-  height:25px;
-  padding:0 10px;
-  border-radius:6px;
-  font-size:12px;
-  font-weight:500;
-  color:var(--muted);
-  background:rgba(255,255,255,.04);
-  box-shadow:inset 0 0 0 1px var(--line);
-}
-.wtab.active{background:var(--blue-bg);color:#CFE0FF;box-shadow:inset 0 0 0 1px var(--blue-line)}
-.wtab::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--subtle)}
-.wtab.active::before{background:var(--blue-hi)}
-.wmeta{margin-left:auto;font:11.5px var(--mono);color:var(--subtle)}
-.hero-media{background:#fff;aspect-ratio:1600/946;overflow:hidden}
-.hero-media video{display:block;width:100%;height:100%;object-fit:cover}
+.film{position:relative;border-radius:15px;overflow:hidden;background:#E9EEFB;aspect-ratio:16/9}
+.film video{display:block;width:100%;height:100%;object-fit:cover}
+.film-play{position:absolute;inset:0;width:100%;display:grid;place-items:center;border:0;padding:0;background:rgba(9,9,11,.16);cursor:pointer;transition:background .2s}
+.film-play:hover{background:rgba(9,9,11,.06)}
+.film-play[hidden]{display:none}
+.film-play:focus-visible{outline:3px solid var(--blue-hi);outline-offset:-5px;border-radius:15px}
+.film-pill{display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 24px 0 20px;border-radius:999px;background:var(--blue);color:#fff;font:600 17px var(--sans);box-shadow:0 18px 44px -12px rgba(9,20,60,.6),inset 0 1px 0 rgba(255,255,255,.22);transition:transform .2s}
+.film-play:hover .film-pill{transform:scale(1.04)}
+.film-pill svg{width:20px;height:20px}
+.film-pill small{font:500 13px var(--mono);opacity:.82}
+@media (max-width:560px){.film-pill{height:46px;padding:0 18px 0 15px;font-size:15px}}
 
 /* Compact Works-With Strip */
 .agents{
@@ -863,7 +852,6 @@ footer{max-width:1120px;margin:72px auto 0;padding:40px 24px 56px;border-top:1px
   .hero{padding-top:30px}
   .bento,.chat-grid,.trio-pills{grid-template-columns:1fr}
   .sec{margin-top:68px;padding-top:52px}
-  .wmeta{display:none}
   .cmd{font-size:12px}
 }
 @media (max-width:807px){
@@ -907,7 +895,7 @@ footer{max-width:1120px;margin:72px auto 0;padding:40px 24px 56px;border-top:1px
 <!-- HERO -->
 <section class="hero">
   <a class="pill" href="https://github.com/kaijiabo/agentchrome">
-    <span class="ver">v0.1.5</span>
+    <span class="ver">v0.1.7</span>
     <span>MIT open source · Background windows</span>
   </a>
   <h1>Your real Chrome,<br><em>for AI agents.</em></h1>
@@ -924,20 +912,14 @@ footer{max-width:1120px;margin:72px auto 0;padding:40px 24px 56px;border-top:1px
     </a>
   </div>
 
-  <div class="hero-stage">
-    <div class="hero-win">
-      <div class="hero-chrome">
-        <span class="dots"><i></i><i></i><i></i></span>
-        <span class="wtab active">Claude Code</span>
-        <span class="wtab">Codex</span>
-        <span class="wtab">Your Window</span>
-        <span class="wmeta">Personal · 0 focus steals</span>
-      </div>
-      <div class="hero-media">
-        <video autoplay loop muted playsinline preload="metadata" poster="/media/hero.png" width="1600" height="946" aria-label="Claude Code controlling Chrome with its own cursor, blue tab border, and Stop pill">
-          <source src="/media/agent-view.mp4" type="video/mp4">
-        </video>
-      </div>
+  <div class="hero-stage" id="film">
+    <div class="film">
+      <video playsinline preload="none" poster="/media/launch-film.jpg" width="1920" height="1080" aria-label="Agent Chrome launch film, 56 seconds">
+        <source src="/media/launch-film.mp4" type="video/mp4">
+      </video>
+      <button type="button" class="film-play" aria-label="Play the Agent Chrome launch film, 56 seconds, with sound">
+        <span class="film-pill"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6a.9.9 0 0 0 1.37.77l11-6.8a.9.9 0 0 0 0-1.54l-11-6.8A.9.9 0 0 0 8 5.2z"/></svg>Watch the demo<small>0:56</small></span>
+      </button>
     </div>
   </div>
 
@@ -1263,7 +1245,7 @@ agentchrome setup --local &amp;&amp; agentchrome serve</pre>
     </div>
   </div>
   <div class="foot-bottom">
-    <span>MIT · v0.1.5 · Operated by Circo, Inc.</span>
+    <span>MIT · v0.1.7 · Operated by Circo, Inc.</span>
     <span><a href="/llms-full.txt">llms-full.txt</a> · <a href="/sitemap.xml">sitemap.xml</a></span>
   </div>
   <div class="watermark" aria-hidden="true">agentchrome</div>
@@ -1297,6 +1279,22 @@ agentchrome setup --local &amp;&amp; agentchrome serve</pre>
     window.datafast?.("copy_manual_cli");
     navigator.clipboard.writeText(el.textContent || "").then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1800); }, () => {});
   }));
+
+  // Launch film: one click plays it with sound, then the browser's own controls take over
+  const film = document.querySelector(".film video"), play = document.querySelector(".film-play");
+  play?.addEventListener("click", () => {
+    film.controls = true;
+    play.hidden = true;
+    film.play().catch(() => {});
+    film.focus();
+    window.datafast?.("play_launch_film");
+  });
+  film?.addEventListener("ended", () => {
+    film.controls = false;
+    film.load();
+    play.hidden = false;
+    window.datafast?.("finish_launch_film");
+  });
 
   // Respect reduced motion on autoplay videos
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

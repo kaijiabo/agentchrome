@@ -81,7 +81,7 @@ The agent calls `record` with `action: "start"`, does the steps, then `record` w
 - **Name the page and the pass condition.** "Submit the form and confirm the text 'Welcome' appears" gives the agent something to check.
 - **Use refs, not pixels.** `read_page` and `find` return refs, and clicking by ref is steadier than clicking by coordinate.
 - **Stop it any time.** The Stop button on the page or in the popup pauses every agent. Pressing Cancel on Chrome's "started debugging this browser" bar stops them too.
-- **Chrome only.** There is no Firefox or Safari support yet, and the extension is loaded unpacked because it is not on the Chrome Web Store yet.
+- **Chrome only.** There is no Firefox or Safari support yet.
 - **It cannot act on `chrome://` pages or the Web Store.** The agent is told why.
 - **Use a test account.** An agent with your logged-in browser can do what you can, and pages can contain prompt injection. Do not point it at production data you cannot afford to change.
 - **Agent Chrome complements your test suite.** It is good for exploratory checks and reproducing bugs. Keep your CI tests for regression.

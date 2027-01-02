@@ -45,7 +45,7 @@ Agent Chrome uses one installer and a one-time extension load:
 curl -fsSL https://agentchrome.dev/install | sh
 ```
 
-It writes the MCP config for every agent it finds, then you load the unpacked extension and paste a pairing code. Agent Chrome is not on the Chrome Web Store yet, so Browser MCP has the simpler extension install. See [install](/docs/install).
+It writes the MCP config for every agent it finds, then you add the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj) (or load the unpacked folder) and paste a pairing code. See [install](/docs/install).
 
 ## Which agents it works with
 

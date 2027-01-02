@@ -30,7 +30,7 @@ Agent Chrome is our project, so weigh that. Each entry below says what the other
 
 A Chrome extension plus a remote MCP server (MIT). It pairs each Chrome profile, gives each agent its own tab group, shows a blue border, status pill and Stop button, and records MP4, WebM and GIF. Install with `curl -fsSL https://agentchrome.dev/install | sh`.
 
-Limits: Chrome only, the extension loads unpacked (not on the Web Store yet), and it has no performance traces. See [Agent Chrome docs](/docs) and [the pillar guide](/chrome-mcp-server).
+Limits: Chrome only, and it has no performance traces. See [Agent Chrome docs](/docs) and [the pillar guide](/chrome-mcp-server).
 
 ## Claude in Chrome
 

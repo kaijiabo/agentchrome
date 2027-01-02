@@ -31,7 +31,7 @@ To install for Claude Code only, run `agentchrome install claude`.
 
 ## Load the extension once per Chrome profile
 
-The extension is not on the Chrome Web Store yet, so you load it unpacked:
+Add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj) and go to step 3, or load the unpacked folder:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Drag the **Agent Chrome** folder from Documents onto the page, or click **Load unpacked** and choose it.

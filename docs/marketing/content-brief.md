@@ -27,7 +27,7 @@ Every page is a Markdown file in `site/content/` that `scripts/build-content.mjs
   - links a shared skill,
   - unpacks the extension to `~/Documents/Agent Chrome`,
   - opens `chrome://extensions`, then prints a pairing code.
-- **Load the extension:** at `chrome://extensions`, turn on Developer mode, click Load unpacked, choose the folder, then press **Sign in to connect** in the popup or paste the code. It is not on the Chrome Web Store yet; say "load unpacked". A zip is at https://agentchrome.dev/agentchrome-extension.zip.
+- **Load the extension:** at `chrome://extensions`, turn on Developer mode, click Load unpacked, choose the folder, then press **Sign in to connect** in the popup or paste the code. It is also on the Chrome Web Store (https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj); offer that first. A zip is at https://agentchrome.dev/agentchrome-extension.zip.
 - **CLI:** `agentchrome setup | pair | install [ids] [--oauth] | uninstall | status | revoke <id> | rotate-key | key | serve [--install] | extension`.
 - **Claude.ai / ChatGPT:** add `https://agentchrome.dev/mcp` as a custom connector. Claude: Customize > Connectors > Add custom connector. ChatGPT: Developer mode, then create a connector with OAuth. Auth is OAuth 2.1 with PKCE, DCR and CIMD. You sign in with an account key or create an account in one click. In chat, "connect my Chrome" makes the assistant call `pairing_code`.
 - **Tools for coding agents** (names match Claude in Chrome):
@@ -70,7 +70,7 @@ Every page is a Markdown file in `site/content/` that `scripts/build-content.mjs
   - no page content stored server-side (except files an agent explicitly saves, kept 7 days)
 - **Honest limits:**
   - Chrome only for now; no Firefox or Safari.
-  - The extension is loaded unpacked; it isn't on the Web Store yet.
+  - The extension has to be added once in each Chrome profile.
   - Chrome shows a "started debugging this browser" bar while it's attached.
   - It can't act on `chrome://` pages or the Web Store.
   - An agent with your logged-in browser can do what you can, and pages can contain prompt injection.

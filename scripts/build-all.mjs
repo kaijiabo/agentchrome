@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { buildContent } from "./build-content.mjs";
 import { build } from "esbuild";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,7 +62,12 @@ await build({
   define: { "process.env.NODE_ENV": '"production"' },
   logLevel: "warning",
 });
-writeFileSync(join(pub, "_headers"), "/install\n  Content-Type: text/plain; charset=utf-8\n/install.ps1\n  Content-Type: text/plain; charset=utf-8\n/install.sh\n  Content-Type: text/plain; charset=utf-8\n/cli.mjs\n  Content-Type: text/javascript; charset=utf-8\n");
+// The Worker needs each video's size to answer Range requests (packages/server/src/range.ts).
+const videoSizes = readdirSync(join(pub, "media"))
+  .filter((f) => f.endsWith(".mp4"))
+  .map((f) => `/media/${f}\n  X-Media-Size: ${statSync(join(pub, "media", f)).size}\n`)
+  .join("");
+writeFileSync(join(pub, "_headers"), videoSizes + "/install\n  Content-Type: text/plain; charset=utf-8\n/install.ps1\n  Content-Type: text/plain; charset=utf-8\n/install.sh\n  Content-Type: text/plain; charset=utf-8\n/cli.mjs\n  Content-Type: text/javascript; charset=utf-8\n");
 const pageCount = buildContent({
   root,
   pub,

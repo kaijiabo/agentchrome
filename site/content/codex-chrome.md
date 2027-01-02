@@ -34,7 +34,7 @@ To install for Codex only, run `agentchrome install codex`.
 2. Drag the **Agent Chrome** folder from Documents onto the page, or click **Load unpacked** and choose it.
 3. Press **Sign in to connect** in the extension popup, or paste the pairing code.
 
-The extension is not on the Chrome Web Store yet. A zip is at https://agentchrome.dev/agentchrome-extension.zip if you need to unpack it yourself.
+The extension is also on the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj), which replaces steps 1 and 2. A zip is at https://agentchrome.dev/agentchrome-extension.zip if you need to unpack it yourself.
 
 ## Manual configuration
 

@@ -123,7 +123,7 @@ The IDE reads `~/.gemini/antigravity/mcp_config.json`, with `serverUrl` and `hea
 Both are set up by the same installer. The CLI entry is created with `agy mcp add --type http`, and the IDE entry is written to `mcp_config.json`.
 
 ### Do I have to use Developer mode in Chrome?
-Yes, once per Chrome profile, because the extension is loaded unpacked and is not on the Chrome Web Store yet. After you load it, pairing takes one code.
+Yes, once per Chrome profile, either from the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj) or by loading the unpacked folder. After you add it, pairing takes one code.
 
 ### How do I stop Antigravity from controlling Chrome?
 Press **Stop** on the page, use Pause or Stop all in the popup, or press Cancel on Chrome's debugging bar. To remove the setup, run `agentchrome uninstall antigravity`.

@@ -1,4 +1,5 @@
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { withRange } from "./range";
 import {
   handleMcpRequest,
   randomId,
@@ -468,7 +469,8 @@ const app: ExportedHandler<Env> = {
     }
 
     // Landing page, install script, CLI bundle and extension zip are static assets.
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    return path.endsWith(".mp4") ? withRange(request, asset) : asset;
   },
 };
 
