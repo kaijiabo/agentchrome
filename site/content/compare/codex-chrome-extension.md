@@ -38,7 +38,7 @@ For Agent Chrome:
 curl -fsSL https://agentchrome.dev/install | sh
 ```
 
-The installer writes an `agentchrome` MCP server into `~/.codex/config.toml` and every other agent it finds. You then load the unpacked extension and paste the pairing code. It is not on the Chrome Web Store yet. See [install](/docs/install) and the [Codex guide](/codex-chrome).
+The installer writes an `agentchrome` MCP server into `~/.codex/config.toml` and every other agent it finds. You then add the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj), or load the unpacked folder, and paste the pairing code. See [install](/docs/install) and the [Codex guide](/codex-chrome).
 
 ## Which agents it works with
 

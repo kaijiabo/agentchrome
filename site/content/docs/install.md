@@ -29,7 +29,7 @@ It also installs the CLI to `~/.local/bin/agentchrome`. If that folder is not on
 
 ## Load the extension once per Chrome profile
 
-The extension is not on the Chrome Web Store yet, so you load it unpacked.
+The quickest way is the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj): click **Add to Chrome**, then go to step 3. To load the unpacked folder instead:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Drag the **Agent Chrome** folder from Documents onto the page, or click **Load unpacked** and choose it. Run `agentchrome extension --path` to print the path. Keep the folder where it is, because Chrome loads the extension from it.
@@ -109,8 +109,8 @@ Then remove the extension in `chrome://extensions`.
 ### What do I need before installing?
 You need Node.js 18 or newer and Google Chrome 120 or newer. The installer detects the coding agents you have and configures each one.
 
-### Why do I have to load the extension by hand?
-Chrome only lets a person install extensions, and Agent Chrome is not on the Chrome Web Store yet. You turn on Developer mode and drag the **Agent Chrome** folder from Documents onto `chrome://extensions`. It takes about a minute per profile.
+### Why do I have to add the extension by hand?
+Chrome only lets a person install extensions. Click **Add to Chrome** on the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj), or turn on Developer mode and drag the **Agent Chrome** folder from Documents onto `chrome://extensions`. It takes about a minute per profile.
 
 ### Gemini CLI shows the server as Disabled. What do I do?
 Gemini turns off MCP servers in folders you have not trusted. Trust the folder with `/permissions` inside Gemini and the server turns on.

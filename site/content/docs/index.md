@@ -51,7 +51,7 @@ Tools that act on a page use the Chrome debugger protocol for input, screenshots
 ## Limits to know about
 
 - Chrome only for now. There is no Firefox or Safari support.
-- The extension is loaded unpacked. It is not on the Chrome Web Store yet.
+- The extension has to be added once in each Chrome profile, from the [Chrome Web Store](https://chromewebstore.google.com/detail/agent-chrome/gpjbibfjaccdeaaflnkgglalhikbhmpj) or as an unpacked folder.
 - Chrome shows a "started debugging this browser" bar while the extension is attached.
 - It cannot act on `chrome://` pages or the Web Store.
 - An agent in your logged-in browser can do what you can, and web pages can contain prompt injection.
